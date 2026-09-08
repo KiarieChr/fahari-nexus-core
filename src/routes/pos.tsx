@@ -32,6 +32,7 @@ import {
   useMpesaTransactions,
   useUserProfile,
   useBranches,
+  useLogActivity,
 } from "@/lib/api-hooks";
 import { Phone, Smartphone, Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,7 @@ function PosPage() {
   
   const [activeSection, setActiveSection] = useState<PosSection>(initialSection);
   const [searchQuery, setSearchQuery] = useState("");
+  const { mutate: logActivity } = useLogActivity();
   
   // Persistent Cart state (saved in localStorage)
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -276,6 +278,14 @@ function PosPage() {
   };
 
   const removeFromCart = (id: number) => {
+    const item = cart.find(i => i.id === id);
+    if (item) {
+      logActivity({
+        action: 'cart_item_removed',
+        details: `Removed item ${item.name} from cart`,
+        metadata: { item_id: item.id, item_name: item.name, price: item.selling_price }
+      });
+    }
     setCart((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -289,6 +299,14 @@ function PosPage() {
   };
 
   const updateQuantity = (id: number, delta: number) => {
+    const item = cart.find(i => i.id === id);
+    if (item) {
+      logActivity({
+        action: 'cart_item_quantity_updated',
+        details: `Updated quantity of ${item.name} by ${delta}`,
+        metadata: { item_id: item.id, item_name: item.name, delta }
+      });
+    }
     setCart((prev) =>
       prev.map((item) => {
         if (item.id === id) {
@@ -355,7 +373,14 @@ function PosPage() {
     }
   };
 
-  const executeClearCart = () => {
+  const executeClearCart = (pinOverridden = false) => {
+    if (cart.length > 0) {
+      logActivity({
+        action: 'cart_cleared',
+        details: `Shopping cart cleared with ${cart.length} items.`,
+        metadata: { items_count: cart.length, subtotal, pin_overridden: pinOverridden }
+      });
+    }
     setCart([]);
     setSelectedCustomerId(null);
     setLoyaltyPointsToRedeem(0);

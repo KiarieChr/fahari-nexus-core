@@ -376,9 +376,10 @@ function OverviewPage() {
         </div>
 
         {/* Second Row - 3 Panels */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className={cn("grid grid-cols-1 gap-6", (company?.enable_restaurant_mode || company?.enable_bar_mode) ? "md:grid-cols-3" : "md:grid-cols-2")}>
           
           {/* Kitchen & Orders */}
+          {(company?.enable_restaurant_mode || company?.enable_bar_mode) && (
           <div className="bg-card border border-border rounded-lg p-6 flex flex-col shadow-sm">
             <div className="flex items-center gap-3 mb-6">
               <h3 className="font-serif text-lg text-foreground">Kitchen & Orders</h3>
@@ -418,6 +419,7 @@ function OverviewPage() {
               Open Kitchen Display <ChevronRight className="size-3" />
             </Link>
           </div>
+          )}
 
           {/* Inventory Alerts & Consumption */}
           <div className="bg-card border border-border rounded-lg p-6 flex flex-col shadow-sm">

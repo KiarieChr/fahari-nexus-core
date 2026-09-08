@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { EtimsConfig } from "@/api/integrations";
+import { useBranchStore } from "@/store/branch";
 
 // Types
 export interface DashboardStats {
@@ -62,10 +63,12 @@ export interface Table {
 
 // Hooks
 export const useDashboardStats = () => {
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
   return useQuery<DashboardStats>({
-    queryKey: ["dashboard-stats"],
+    queryKey: ["dashboard-stats", selectedBranch],
     queryFn: async () => {
-      const { data } = await api.get("/api/v1/dashboard/stats/");
+      const params = selectedBranch !== "all" ? { branch_id: selectedBranch } : {};
+      const { data } = await api.get("/api/v1/dashboard/stats/", { params });
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
@@ -73,10 +76,15 @@ export const useDashboardStats = () => {
 };
 
 export const useProducts = (params?: any) => {
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
   return useQuery<{ results: Product[] }>({
-    queryKey: ["products", params],
+    queryKey: ["products", params, selectedBranch],
     queryFn: async () => {
-      const { data } = await api.get("/api/v1/products/", { params });
+      const queryParams = { ...params };
+      if (selectedBranch !== "all" && !queryParams.branch && !queryParams.branch_id) {
+        queryParams.branch_id = selectedBranch;
+      }
+      const { data } = await api.get("/api/v1/products/", { params: queryParams });
       // Normalize: backend may return plain array or { results: [] }
       if (Array.isArray(data)) return { results: data };
       return data;
@@ -294,9 +302,13 @@ export const useMovementAnalytics = () => {
 };
 
 export const useReports = (params: string | { type: string; branch_id?: string; costing_method?: string; days?: string }) => {
-  const queryParams = typeof params === "string" ? { type: params } : params;
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
+  const queryParams = typeof params === "string" ? { type: params } : { ...params };
+  if (selectedBranch !== "all" && !queryParams.branch_id) {
+    queryParams.branch_id = selectedBranch;
+  }
   return useQuery({
-    queryKey: ["reports", queryParams],
+    queryKey: ["reports", queryParams, selectedBranch],
     queryFn: async () => {
       const response = await api.get("/api/v1/reports/", { params: queryParams });
       return response.data;
@@ -697,10 +709,15 @@ export const useUpdateCompany = () => {
 };
 
 export const useSales = (params?: any) => {
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
   return useQuery({
-    queryKey: ["sales", params],
+    queryKey: ["sales", params, selectedBranch],
     queryFn: async () => {
-      const { data } = await api.get("/api/v1/sales/", { params });
+      const queryParams = { ...params };
+      if (selectedBranch !== "all" && !queryParams.branch && !queryParams.branch_id) {
+        queryParams.branch_id = selectedBranch;
+      }
+      const { data } = await api.get("/api/v1/sales/", { params: queryParams });
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
@@ -1842,3 +1859,11 @@ export const useAuditTrail = (params: any = {}) => {
 };
 
 
+export const useLogActivity = () => {
+  return useMutation({
+    mutationFn: async (data: { action: string; details?: string; metadata?: any; target?: string }) => {
+      const response = await api.post('/api/v1/audit-trail/', data);
+      return response.data;
+    },
+  });
+};

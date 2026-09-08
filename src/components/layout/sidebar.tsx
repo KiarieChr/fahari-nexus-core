@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronRight, Sparkles } from "lucide-react";
+import { FahariLogo } from "@/components/icons/FahariLogo";
 import { navSections, type NavSection } from "./nav-config";
 import { useThemeStore } from "@/store/theme";
 import { useCompany, useInventorySettings, useSystemVersion } from "@/lib/api-hooks";
@@ -97,8 +98,8 @@ export function AppSidebar() {
     >
       {/* Brand */}
       <div className="px-5 py-6 border-b border-sidebar-border/60 flex items-center gap-3">
-        <div className="size-9 shrink-0 rounded-md bg-gradient-to-br from-brass-light to-brass-dark grid place-items-center shadow-lg shadow-black/30 ring-1 ring-brass/40">
-          <Sparkles className="size-4 text-navy-deep" strokeWidth={2.5} />
+        <div className="size-9 shrink-0 rounded-md bg-[#111] grid place-items-center shadow-lg shadow-black/30 ring-1 ring-border/40">
+          <FahariLogo className="size-6 text-white" />
         </div>
         {!collapsed && (
           <div className="min-w-0">

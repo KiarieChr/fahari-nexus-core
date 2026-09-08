@@ -28,6 +28,7 @@ import { Route as SettingsRolesRouteImport } from './routes/settings_.roles'
 import { Route as SettingsAuditRouteImport } from './routes/settings_.audit'
 import { Route as SalesSummariesRouteImport } from './routes/sales.summaries'
 import { Route as SalesSettingsRouteImport } from './routes/sales.settings'
+import { Route as SalesMpesaRouteImport } from './routes/sales.mpesa'
 import { Route as SalesDashboardRouteImport } from './routes/sales.dashboard'
 import { Route as QuoteTokenRouteImport } from './routes/quote.$token'
 import { Route as PurchasesSuppliersRouteImport } from './routes/purchases/suppliers'
@@ -144,6 +145,11 @@ const SalesSummariesRoute = SalesSummariesRouteImport.update({
 const SalesSettingsRoute = SalesSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => SalesRoute,
+} as any)
+const SalesMpesaRoute = SalesMpesaRouteImport.update({
+  id: '/mpesa',
+  path: '/mpesa',
   getParentRoute: () => SalesRoute,
 } as any)
 const SalesDashboardRoute = SalesDashboardRouteImport.update({
@@ -293,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/quote/$token': typeof QuoteTokenRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/quote/$token': typeof QuoteTokenRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -379,6 +387,7 @@ export interface FileRoutesById {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/quote/$token': typeof QuoteTokenRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings_/audit': typeof SettingsAuditRoute
@@ -424,6 +433,7 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/quote/$token'
     | '/sales/dashboard'
+    | '/sales/mpesa'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -466,6 +476,7 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/quote/$token'
     | '/sales/dashboard'
+    | '/sales/mpesa'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -509,6 +520,7 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/quote/$token'
     | '/sales/dashboard'
+    | '/sales/mpesa'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings_/audit'
@@ -692,6 +704,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SalesSettingsRouteImport
       parentRoute: typeof SalesRoute
     }
+    '/sales/mpesa': {
+      id: '/sales/mpesa'
+      path: '/mpesa'
+      fullPath: '/sales/mpesa'
+      preLoaderRoute: typeof SalesMpesaRouteImport
+      parentRoute: typeof SalesRoute
+    }
     '/sales/dashboard': {
       id: '/sales/dashboard'
       path: '/dashboard'
@@ -851,6 +870,7 @@ declare module '@tanstack/react-router' {
 
 interface SalesRouteChildren {
   SalesDashboardRoute: typeof SalesDashboardRoute
+  SalesMpesaRoute: typeof SalesMpesaRoute
   SalesSettingsRoute: typeof SalesSettingsRoute
   SalesSummariesRoute: typeof SalesSummariesRoute
   SalesIndexRoute: typeof SalesIndexRoute
@@ -858,6 +878,7 @@ interface SalesRouteChildren {
 
 const SalesRouteChildren: SalesRouteChildren = {
   SalesDashboardRoute: SalesDashboardRoute,
+  SalesMpesaRoute: SalesMpesaRoute,
   SalesSettingsRoute: SalesSettingsRoute,
   SalesSummariesRoute: SalesSummariesRoute,
   SalesIndexRoute: SalesIndexRoute,

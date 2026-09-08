@@ -516,13 +516,29 @@ function ReportsPage() {
           className="space-y-6 lg:col-span-1 overflow-y-auto max-h-[calc(100vh-260px)] pr-2"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
-          {REPORT_SECTIONS.map((section, idx) => (
+          {REPORT_SECTIONS.map((section, idx) => {
+            if (section.group === "Food Costing & Margin Control" && !company?.enable_restaurant_mode && !company?.enable_bar_mode) {
+              return null;
+            }
+
+            const filteredItems = section.items.filter(item => {
+              if (!company?.enable_restaurant_mode && !company?.enable_bar_mode) {
+                if (item.id === "daily_consumption" || item.id === "recipe_breakdown") {
+                  return false;
+                }
+              }
+              return true;
+            });
+
+            if (filteredItems.length === 0) return null;
+
+            return (
             <div key={idx} className="space-y-2">
               <p className="text-[9px] uppercase tracking-wider text-brass font-bold font-display opacity-85 px-3">
                 {section.group}
               </p>
               <div className="space-y-1">
-                {section.items.map((item) => {
+                {filteredItems.map((item) => {
                   const Icon = item.icon;
                   const isSelected = activeTab === item.id;
                   return (
@@ -550,7 +566,8 @@ function ReportsPage() {
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Right Side: Filters, Summaries, and Interactive Data Tables */}

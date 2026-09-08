@@ -69,6 +69,7 @@ export const navSections: NavSection[] = [
     children: [
       { label: "Sales Dashboard", to: "/sales/dashboard" },
       { label: "All Sales (Ledger)", to: "/sales" },
+      { label: "M-Pesa Transactions", to: "/sales/mpesa" },
       { label: "Summaries Report", to: "/sales/summaries" },
       { label: "Settings", to: "/sales/settings" },
     ],

@@ -515,6 +515,12 @@ function ProductsPage() {
 
       // Products with null category_type default to 'general'
       const categoryType = (p.category_type as string | null) || "general";
+      
+      if (company) {
+        if (!company.enable_restaurant_mode && (categoryType === "restaurant" || p.product_type === "menu_item")) return false;
+        if (!company.enable_bar_mode && categoryType === "bar") return false;
+      }
+
       const matchesSection = 
         activeSection === "all" || 
         (activeSection === "service" ? p.product_type === "service" : categoryType === activeSection && p.product_type !== "service");
@@ -662,6 +668,7 @@ function ProductsPage() {
             </div>
           </div>
         </div>
+        {(!company || company.enable_restaurant_mode) && (
         <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-4">
           <div className="size-10 rounded-lg bg-orange-500/10 flex items-center justify-center text-orange-500">
             <Utensils className="size-5" />
@@ -673,6 +680,8 @@ function ProductsPage() {
             </div>
           </div>
         </div>
+        )}
+        {(!company || company.enable_bar_mode) && (
         <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-4">
           <div className="size-10 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-500">
             <Wine className="size-5" />
@@ -684,6 +693,7 @@ function ProductsPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-6 mb-8">

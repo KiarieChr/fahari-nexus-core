@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bell, Search, PanelLeft, Sun, Moon, LayoutPanelLeft, Zap, ShieldAlert, AlertTriangle, TrendingDown, MapPin, Clock } from "lucide-react";
 import { useThemeStore, type ThemeMode } from "@/store/theme";
+import { useBranchStore } from "@/store/branch";
 import { Button } from "@/components/ui/button";
 import { cn, playAlertSound } from "@/lib/utils";
 import { useBatchAnalytics, useBranches, useCompany, useUserProfile, useInventorySettings } from "@/lib/api-hooks";
@@ -41,7 +42,10 @@ export function Topbar() {
   const userRole = (profile as any)?.role || (profile as any)?.groups?.[0]?.name || "Administrator";
   const firstName = (profile as any)?.first_name || (profile as any)?.username || "User";
   const initials = firstName ? firstName.substring(0, 2).toUpperCase() : "U";
-  const [selectedBranch, setSelectedBranch] = useState("all");
+  
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
+  const setSelectedBranch = useBranchStore((s) => s.setSelectedBranch);
+  
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
