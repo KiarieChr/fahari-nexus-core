@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   Settings,
   Utensils,
@@ -16,7 +16,8 @@ import {
   ShieldCheck,
   Wine,
 } from "lucide-react";
-import { useTables, useCompany, Table } from "@/lib/api-hooks";
+import { useTables, useCompany, useBranches, useUserProfile, Table } from "@/lib/api-hooks";
+import { getWorkspacePolicy, useWorkspaceStore } from "@/lib/workspaces";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -29,8 +30,22 @@ export const Route = createFileRoute("/sales/settings")({
 function SalesSettingsPage() {
   const { data: company, isLoading: loadingCompany } = useCompany();
   const { data: tableData, isLoading } = useTables();
+  const { data: branchesData } = useBranches();
+  const { data: profile } = useUserProfile();
+  const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
+  const policy = getWorkspacePolicy(profile, selectedWorkspace);
+  const canEditSalesSettings =
+    Boolean(profile?.is_superuser) ||
+    policy.isUnrestricted ||
+    (profile?.permissions || []).includes("utility.change_company");
   const tables = tableData?.results || [];
   const queryClient = useQueryClient();
+
+  const defaultBranchId = useMemo(() => {
+    const list = Array.isArray(branchesData) ? branchesData : branchesData?.results || [];
+    const main = list.find((b: any) => b.is_main_branch) || list[0];
+    return main?.id || 1;
+  }, [branchesData]);
 
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -45,7 +60,7 @@ function SalesSettingsPage() {
       const { data: response } = await api.post("/api/v1/restaurant/tables/", {
         ...data,
         company: company?.id,
-        branch: 1, // Default branch for now
+        branch: defaultBranchId,
       });
       return response;
     },
@@ -53,6 +68,10 @@ function SalesSettingsPage() {
       queryClient.invalidateQueries({ queryKey: ["tables"] });
       setIsAdding(false);
       setFormData({ name: "", table_number: "", capacity: 4 });
+      toast.success("Table created");
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || "Failed to create table");
     },
   });
 
@@ -64,6 +83,7 @@ function SalesSettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tables"] });
       setEditingId(null);
+      toast.success("Table updated");
     },
   });
 
@@ -73,6 +93,7 @@ function SalesSettingsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tables"] });
+      toast.success("Table removed");
     },
   });
 
@@ -87,7 +108,7 @@ function SalesSettingsPage() {
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.detail || error.message || "Failed to update settings");
-    }
+    },
   });
 
   const handleEdit = (table: Table) => {
@@ -100,350 +121,392 @@ function SalesSettingsPage() {
   };
 
   if (isLoading || loadingCompany) {
+    if (!loadingCompany && profile && !canEditSalesSettings) {
     return (
-      <div className="h-[400px] flex flex-col items-center justify-center gap-4 text-muted-foreground">
-        <Loader2 className="size-10 animate-spin text-primary" />
-        <p className="font-serif italic">Loading settings...</p>
+      <div className="min-h-screen bg-[#f1f5f9] flex items-center justify-center p-6 font-sans">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center shadow-2xs space-y-3">
+          <div className="size-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldCheck className="size-6" />
+          </div>
+          <h2 className="text-lg font-black text-slate-900">Restricted Settings</h2>
+          <p className="text-xs text-slate-500">
+            Only administrators or managers with company configuration permissions can modify Sales &amp; Table settings.
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-8">
-      <div className="flex items-center gap-3 border-b pb-6">
-        <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
-          <Settings className="size-6" />
-        </div>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Sales Settings</h1>
-          <p className="text-muted-foreground mt-1">
-            Configure your sales, terminal, and section preferences.
+      <div className="min-h-screen bg-[#f1f5f9] flex flex-col items-center justify-center gap-3 text-slate-400 font-sans">
+        <Loader2 className="size-8 animate-spin text-indigo-600" />
+        <p className="text-xs font-semibold">Loading sales configuration...</p>
+      </div>
+    );
+  }
+
+  if (!loadingCompany && profile && !canEditSalesSettings) {
+    return (
+      <div className="min-h-screen bg-[#f1f5f9] flex items-center justify-center p-6 font-sans">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center shadow-2xs space-y-3">
+          <div className="size-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldCheck className="size-6" />
+          </div>
+          <h2 className="text-lg font-black text-slate-900">Restricted Settings</h2>
+          <p className="text-xs text-slate-500">
+            Only administrators or managers with company configuration permissions can modify Sales &amp; Table settings.
           </p>
         </div>
       </div>
+    );
+  }
 
-      <div className="grid gap-8">
-        {/* Section: Restaurant Table Management */}
+  return (
+    <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 md:p-8 font-sans animate-in fade-in duration-300">
+      <div className="max-w-6xl mx-auto space-y-6 pb-12">
+        {/* Executive Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="size-12 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+              <Settings className="size-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-widest text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
+                  Sales · Configuration
+                </span>
+                {company?.name && (
+                  <span className="text-xs text-slate-400 font-semibold">• {company.name}</span>
+                )}
+              </div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
+                Sales &amp; Terminal Settings
+              </h1>
+              <p className="text-xs text-slate-500 font-medium">
+                Configure active operational modes, restaurant floor tables, and POS checkout rules.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 1: Operational Modes */}
+        <section className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-6 shadow-2xs space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="size-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
+                <Store className="size-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-black text-slate-900">Operational Modes</h2>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  Control which sales channels, products, and reports are visible across the system
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] font-extrabold uppercase tracking-wider">
+              Tenant-Wide Scope
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              {
+                key: "enable_retail_mode",
+                title: "Retail Shop (B2C)",
+                desc: 'Standard retail POS checkout and barcode terminal. Disabling suppresses "General" retail items.',
+                icon: ShoppingBag,
+                iconStyle: "bg-emerald-50 text-emerald-600 border-emerald-100",
+                active: !!company?.enable_retail_mode,
+                warning: !company?.enable_retail_mode
+                  ? "Retail items and counter sales are currently hidden."
+                  : null,
+              },
+              {
+                key: "enable_wholesale_mode",
+                title: "Wholesale / B2B Mode",
+                desc: "Activates bulk order flows, customer credit ledger, and tiered wholesale pricing.",
+                icon: ShieldCheck,
+                iconStyle: "bg-blue-50 text-blue-600 border-blue-100",
+                active: !!company?.enable_wholesale_mode,
+                warning: null,
+              },
+              {
+                key: "enable_restaurant_mode",
+                title: "Restaurant Mode",
+                desc: "Enables table floor map, KDS kitchen tickets, dining sessions, and food costing reports.",
+                icon: Utensils,
+                iconStyle: "bg-amber-50 text-amber-600 border-amber-100",
+                active: !!company?.enable_restaurant_mode,
+                warning: null,
+              },
+              {
+                key: "enable_bar_mode",
+                title: "Bar & Drinks Mode",
+                desc: "Enables beverage-specific menus, bar counter service, and drink station tickets.",
+                icon: Wine,
+                iconStyle: "bg-purple-50 text-purple-600 border-purple-100",
+                active: !!company?.enable_bar_mode,
+                warning: null,
+              },
+            ].map((mode) => {
+              const Icon = mode.icon;
+              if (!loadingCompany && profile && !canEditSalesSettings) {
+    return (
+      <div className="min-h-screen bg-[#f1f5f9] flex items-center justify-center p-6 font-sans">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center shadow-2xs space-y-3">
+          <div className="size-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldCheck className="size-6" />
+          </div>
+          <h2 className="text-lg font-black text-slate-900">Restricted Settings</h2>
+          <p className="text-xs text-slate-500">
+            Only administrators or managers with company configuration permissions can modify Sales &amp; Table settings.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+                <div
+                  key={mode.key}
+                  className={cn(
+                    "p-5 rounded-2xl border transition-all",
+                    mode.active
+                      ? "bg-white border-slate-200 shadow-2xs"
+                      : "bg-slate-50/70 border-slate-200/70"
+                  )}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div
+                      className={cn(
+                        "size-10 rounded-xl border flex items-center justify-center",
+                        mode.iconStyle
+                      )}
+                    >
+                      <Icon className="size-5" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCompanySettings.mutate({
+                          [mode.key]: !mode.active,
+                        })
+                      }
+                      className={cn(
+                        "w-12 h-6 rounded-full transition-all relative cursor-pointer",
+                        mode.active ? "bg-emerald-500" : "bg-slate-300"
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
+                          mode.active ? "right-1" : "left-1"
+                        )}
+                      />
+                    </button>
+                  </div>
+                  <h3 className="font-bold text-sm text-slate-900">{mode.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">{mode.desc}</p>
+                  {mode.warning && (
+                    <div className="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2">
+                      <Info className="size-3.5 text-amber-600 shrink-0" />
+                      <p className="text-[11px] text-amber-800 font-semibold">{mode.warning}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Section 2: Restaurant Table Management (Only when Restaurant Mode is active) */}
         {company?.enable_restaurant_mode && (
-          <section className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Utensils className="size-5 text-primary" />
-                <h2 className="text-xl font-semibold">Restaurant Tables</h2>
+          <section className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-6 shadow-2xs space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="size-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center">
+                  <Utensils className="size-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-black text-slate-900">Restaurant Floor Tables</h2>
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    Manage dining tables, seating capacity, and table numbers
+                  </p>
+                </div>
               </div>
               {!isAdding && (
                 <button
                   onClick={() => setIsAdding(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:opacity-90 transition-all"
+                  className="h-9 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 >
-                  <Plus className="size-4" />
-                  Add New Table
+                  <Plus className="size-3.5" />
+                  <span>Add New Table</span>
                 </button>
               )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {isAdding && (
-                <div className="p-6 rounded-2xl border-2 border-primary/20 bg-primary/5 space-y-4 animate-in fade-in zoom-in-95">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold uppercase tracking-widest text-primary">
+                <div className="p-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 space-y-3 animate-in fade-in zoom-in-95">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase tracking-wider text-indigo-700">
                       New Table
                     </span>
-                    <button onClick={() => setIsAdding(false)}>
+                    <button
+                      onClick={() => setIsAdding(false)}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
                       <X className="size-4" />
                     </button>
                   </div>
                   <input
-                    placeholder="Table Name (e.g. Table 01)"
-                    className="w-full px-4 py-2 rounded-lg bg-background border outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="Table Name (e.g. Window Booth)"
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold outline-none focus:border-indigo-500"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       placeholder="Number (T1)"
-                      className="px-4 py-2 rounded-lg bg-background border outline-none focus:ring-2 focus:ring-primary/20"
+                      className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold outline-none focus:border-indigo-500"
                       value={formData.table_number}
                       onChange={(e) => setFormData({ ...formData, table_number: e.target.value })}
                     />
                     <input
                       type="number"
                       placeholder="Seats"
-                      className="px-4 py-2 rounded-lg bg-background border outline-none focus:ring-2 focus:ring-primary/20"
+                      className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold outline-none focus:border-indigo-500"
                       value={formData.capacity}
                       onChange={(e) =>
-                        setFormData({ ...formData, capacity: parseInt(e.target.value) })
+                        setFormData({ ...formData, capacity: parseInt(e.target.value) || 4 })
                       }
                     />
                   </div>
                   <button
                     disabled={createTable.isPending}
                     onClick={() => createTable.mutate(formData)}
-                    className="w-full py-2 bg-primary text-primary-foreground rounded-lg font-bold flex items-center justify-center gap-2"
+                    className="w-full h-9 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {createTable.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
+                      <Loader2 className="size-3.5 animate-spin" />
                     ) : (
-                      <Save className="size-4" />
+                      <Save className="size-3.5" />
                     )}
-                    Save Table
+                    <span>Save Table</span>
                   </button>
                 </div>
               )}
 
-              {isLoading ? (
-                <div className="col-span-full py-12 flex justify-center italic text-muted-foreground">
-                  Loading floor plan...
-                </div>
-              ) : (
-                tables.map((table) => (
-                  <div
-                    key={table.id}
-                    className="p-6 rounded-2xl border bg-card hover:border-primary/40 transition-all group relative"
-                  >
-                    {editingId === table.id ? (
-                      <div className="space-y-3">
+              {tables.map((table) => (
+                <div
+                  key={table.id}
+                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-white transition-all group relative"
+                >
+                  {editingId === table.id ? (
+                    <div className="space-y-2.5">
+                      <input
+                        className="w-full h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold"
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      />
+                      <div className="grid grid-cols-2 gap-2">
                         <input
-                          className="w-full px-3 py-1.5 rounded-lg border text-sm"
-                          value={formData.name}
-                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold"
+                          value={formData.table_number}
+                          onChange={(e) =>
+                            setFormData({ ...formData, table_number: e.target.value })
+                          }
                         />
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            className="px-3 py-1.5 rounded-lg border text-sm"
-                            value={formData.table_number}
-                            onChange={(e) =>
-                              setFormData({ ...formData, table_number: e.target.value })
-                            }
-                          />
-                          <input
-                            type="number"
-                            className="px-3 py-1.5 rounded-lg border text-sm"
-                            value={formData.capacity}
-                            onChange={(e) =>
-                              setFormData({ ...formData, capacity: parseInt(e.target.value) })
-                            }
-                          />
-                        </div>
-                        <div className="flex gap-2 pt-2">
-                          <button
-                            onClick={() => updateTable.mutate({ id: table.id, data: formData })}
-                            className="flex-1 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-bold"
-                          >
-                            Save
-                          </button>
-                          <button
-                            onClick={() => setEditingId(null)}
-                            className="px-3 py-1.5 border rounded-lg text-xs"
-                          >
-                            Cancel
-                          </button>
-                        </div>
+                        <input
+                          type="number"
+                          className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold"
+                          value={formData.capacity}
+                          onChange={(e) =>
+                            setFormData({ ...formData, capacity: parseInt(e.target.value) || 4 })
+                          }
+                        />
                       </div>
-                    ) : (
-                      <>
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={cn(
-                                "size-10 rounded-xl flex items-center justify-center text-lg font-bold",
-                                table.status === "occupied"
-                                  ? "bg-rose-100 text-rose-600"
-                                  : "bg-emerald-100 text-emerald-600",
-                              )}
-                            >
-                              {table.table_number}
-                            </div>
-                            <div>
-                              <div className="font-bold">{table.name}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {table.capacity} Seats • {table.status}
-                              </div>
-                            </div>
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          onClick={() => updateTable.mutate({ id: table.id, data: formData })}
+                          className="flex-1 h-8 bg-slate-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button
+                          onClick={() => setEditingId(null)}
+                          className="px-3 h-8 border border-slate-200 bg-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={cn(
+                            "size-10 rounded-xl flex items-center justify-center text-sm font-black border",
+                            table.status === "occupied"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          )}
+                        >
+                          {table.table_number}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-slate-900 truncate">
+                            {table.name || `Table ${table.table_number}`}
+                          </div>
+                          <div className="text-[11px] text-slate-500 capitalize">
+                            {table.capacity} Seats • {table.status}
                           </div>
                         </div>
+                      </div>
 
-                        <div className="absolute top-4 right-4 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            onClick={() => handleEdit(table)}
-                            className="p-1.5 hover:bg-muted rounded-md text-muted-foreground hover:text-primary transition-colors"
-                          >
-                            <Edit2 className="size-3.5" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (confirm("Delete this table?")) deleteTable.mutate(table.id);
-                            }}
-                            className="p-1.5 hover:bg-muted rounded-md text-muted-foreground hover:text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))
-              )}
+                      <div className="absolute top-3.5 right-3.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => handleEdit(table)}
+                          className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                        >
+                          <Edit2 className="size-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm("Delete this table?")) deleteTable.mutate(table.id);
+                          }}
+                          className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
             </div>
           </section>
         )}
 
-        {/* Section: Operational Modes */}
-        <section className="space-y-6 pt-8 border-t">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Store className="size-5 text-brass" />
-              <h2 className="text-xl font-semibold">Operational Modes</h2>
+        {/* Section 3: Terminal Configuration */}
+        <section className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-6 shadow-2xs space-y-5">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+            <div className="size-9 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+              <TableIcon className="size-4" />
             </div>
-            <div className="px-3 py-1 rounded-full bg-brass/10 border border-brass/20 text-brass text-[9px] font-bold uppercase tracking-widest">
-              Advanced Configuration
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="p-6 rounded-2xl border border-border bg-card hover:border-brass/30 transition-all group">
-              <div className="flex items-start justify-between mb-4">
-                <div className="size-10 rounded-xl bg-brass/5 border border-brass/10 flex items-center justify-center text-brass">
-                  <ShoppingBag className="size-5" />
-                </div>
-                <button
-                  onClick={() =>
-                    updateCompanySettings.mutate({
-                      enable_retail_mode: !company?.enable_retail_mode,
-                    })
-                  }
-                  className={cn(
-                    "w-12 h-6 rounded-full transition-all relative",
-                    company?.enable_retail_mode ? "bg-emerald-500" : "bg-muted",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                      company?.enable_retail_mode ? "right-1" : "left-1",
-                    )}
-                  />
-                </button>
-              </div>
-              <h3 className="font-bold text-foreground">Activate Retail Shop</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Enable standard B2C POS operations. Turning this off will hide "General Items" and
-                retail-specific categories from the terminal.
-              </p>
-              {!company?.enable_retail_mode && (
-                <div className="mt-4 p-3 rounded-lg bg-amber-500/5 border border-amber-500/10 flex items-center gap-3">
-                  <Info className="size-4 text-amber-500 shrink-0" />
-                  <p className="text-[10px] text-amber-600 font-medium">
-                    All General Category items are currently suppressed in the POS.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="p-6 rounded-2xl border border-border bg-card hover:border-brass/30 transition-all group">
-              <div className="flex items-start justify-between mb-4">
-                <div className="size-10 rounded-xl bg-brass/5 border border-brass/10 flex items-center justify-center text-brass">
-                  <ShieldCheck className="size-5" />
-                </div>
-                <button
-                  onClick={() =>
-                    updateCompanySettings.mutate({
-                      enable_wholesale_mode: !company?.enable_wholesale_mode,
-                    })
-                  }
-                  className={cn(
-                    "w-12 h-6 rounded-full transition-all relative",
-                    company?.enable_wholesale_mode ? "bg-emerald-500" : "bg-muted",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                      company?.enable_wholesale_mode ? "right-1" : "left-1",
-                    )}
-                  />
-                </button>
-              </div>
-              <h3 className="font-bold text-foreground">Wholesale / B2B Mode</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Activates specialized checkout flows for bulk orders, credit management, and tiered
-                pricing structures.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl border border-border bg-card hover:border-brass/30 transition-all group">
-              <div className="flex items-start justify-between mb-4">
-                <div className="size-10 rounded-xl bg-brass/5 border border-brass/10 flex items-center justify-center text-brass">
-                  <Utensils className="size-5" />
-                </div>
-                <button
-                  onClick={() =>
-                    updateCompanySettings.mutate({
-                      enable_restaurant_mode: !company?.enable_restaurant_mode,
-                    })
-                  }
-                  className={cn(
-                    "w-12 h-6 rounded-full transition-all relative",
-                    company?.enable_restaurant_mode ? "bg-emerald-500" : "bg-muted",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                      company?.enable_restaurant_mode ? "right-1" : "left-1",
-                    )}
-                  />
-                </button>
-              </div>
-              <h3 className="font-bold text-foreground">Restaurant Mode</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Enable table management, KDS, dining sessions, and print order tickets to kitchen stations.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl border border-border bg-card hover:border-brass/30 transition-all group">
-              <div className="flex items-start justify-between mb-4">
-                <div className="size-10 rounded-xl bg-brass/5 border border-brass/10 flex items-center justify-center text-brass">
-                  <Wine className="size-5" />
-                </div>
-                <button
-                  onClick={() =>
-                    updateCompanySettings.mutate({
-                      enable_bar_mode: !company?.enable_bar_mode,
-                    })
-                  }
-                  className={cn(
-                    "w-12 h-6 rounded-full transition-all relative",
-                    company?.enable_bar_mode ? "bg-emerald-500" : "bg-muted",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                      company?.enable_bar_mode ? "right-1" : "left-1",
-                    )}
-                  />
-                </button>
-              </div>
-              <h3 className="font-bold text-foreground">Bar & Drinks Mode</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Enable beverage-specific menus, specialized drink categorization, and counter service POS.
+            <div>
+              <h2 className="text-sm font-black text-slate-900">Terminal Configuration</h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Tax calculation, cart security overrides, and hardware drawer rules
               </p>
             </div>
           </div>
-        </section>
 
-        {/* Other Sales Settings */}
-        <section className="space-y-6 pt-8 border-t">
-          <div className="flex items-center gap-2">
-            <TableIcon className="size-5 text-primary" />
-            <h2 className="text-xl font-semibold">Terminal Configuration</h2>
-          </div>
-          <div className="grid gap-4 max-w-xl">
-            <div className="flex items-center justify-between p-4 rounded-xl border bg-card">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50">
               <div>
-                <div className="font-medium">Tax-Inclusive Pricing</div>
-                <div className="text-sm text-muted-foreground">Prices shown include VAT (16%)</div>
+                <div className="font-bold text-xs text-slate-900">Tax-Inclusive Pricing</div>
+                <div className="text-[11px] text-slate-500">Prices shown include VAT (16%)</div>
               </div>
               <button
                 onClick={() =>
@@ -452,23 +515,27 @@ function SalesSettingsPage() {
                   })
                 }
                 className={cn(
-                  "w-12 h-6 rounded-full transition-all relative",
-                  company?.tax_inclusive_pricing ? "bg-emerald-500" : "bg-muted",
+                  "w-12 h-6 rounded-full transition-all relative cursor-pointer",
+                  company?.tax_inclusive_pricing ? "bg-emerald-500" : "bg-slate-300"
                 )}
               >
                 <div
                   className={cn(
                     "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                    company?.tax_inclusive_pricing ? "right-1" : "left-1",
+                    company?.tax_inclusive_pricing ? "right-1" : "left-1"
                   )}
                 />
               </button>
             </div>
-            
-            <div className="flex items-center justify-between p-4 rounded-xl border bg-card">
+
+            <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50">
               <div>
-                <div className="font-medium">Require Manager PIN to Clear Cart</div>
-                <div className="text-sm text-muted-foreground">Locks the sales basket; requires override to empty</div>
+                <div className="font-bold text-xs text-slate-900">
+                  Require Manager PIN to Clear Cart
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Locks active POS basket; requires override to empty
+                </div>
               </div>
               <button
                 onClick={() =>
@@ -477,24 +544,26 @@ function SalesSettingsPage() {
                   })
                 }
                 className={cn(
-                  "w-12 h-6 rounded-full transition-all relative",
-                  company?.require_manager_to_clear_cart ? "bg-emerald-500" : "bg-muted",
+                  "w-12 h-6 rounded-full transition-all relative cursor-pointer",
+                  company?.require_manager_to_clear_cart ? "bg-emerald-500" : "bg-slate-300"
                 )}
               >
                 <div
                   className={cn(
                     "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                    company?.require_manager_to_clear_cart ? "right-1" : "left-1",
+                    company?.require_manager_to_clear_cart ? "right-1" : "left-1"
                   )}
                 />
               </button>
             </div>
 
             {company?.require_manager_to_clear_cart && (
-              <div className="flex items-center justify-between p-4 rounded-xl border bg-card animate-in slide-in-from-top-2 duration-200">
+              <div className="flex items-center justify-between p-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 animate-in slide-in-from-top-2">
                 <div>
-                  <div className="font-medium">Manager Override PIN</div>
-                  <div className="text-sm text-muted-foreground">4-digit security code for clear overrides</div>
+                  <div className="font-bold text-xs text-slate-900">Manager Override PIN</div>
+                  <div className="text-[11px] text-slate-500">
+                    4-digit security code for cart clear overrides
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -507,15 +576,19 @@ function SalesSettingsPage() {
                       updateCompanySettings.mutate({ manager_pin: val });
                     }
                   }}
-                  className="w-20 h-10 px-3 text-center text-sm font-bold tracking-widest rounded-lg bg-muted border border-border focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-20 h-9 px-3 text-center text-xs font-black tracking-widest rounded-xl bg-white border border-slate-200 focus:outline-none focus:border-indigo-500"
                 />
               </div>
             )}
 
-            <div className="flex items-center justify-between p-4 rounded-xl border bg-card">
+            <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50">
               <div>
-                <div className="font-medium">Link POS Cash Payments to Register Drawer</div>
-                <div className="text-sm text-muted-foreground">Opens the cash drawer automatically on completion</div>
+                <div className="font-bold text-xs text-slate-900">
+                  Link POS Cash Payments to Register Drawer
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Opens cash drawer automatically on cash completion
+                </div>
               </div>
               <button
                 onClick={() =>
@@ -524,28 +597,17 @@ function SalesSettingsPage() {
                   })
                 }
                 className={cn(
-                  "w-12 h-6 rounded-full transition-all relative",
-                  company?.link_cash_register ? "bg-emerald-500" : "bg-muted",
+                  "w-12 h-6 rounded-full transition-all relative cursor-pointer",
+                  company?.link_cash_register ? "bg-emerald-500" : "bg-slate-300"
                 )}
               >
                 <div
                   className={cn(
                     "absolute top-1 size-4 rounded-full bg-white transition-all shadow-sm",
-                    company?.link_cash_register ? "right-1" : "left-1",
+                    company?.link_cash_register ? "right-1" : "left-1"
                   )}
                 />
               </button>
-            </div>
-            <div className="flex items-center justify-between p-4 rounded-xl border bg-card">
-              <div>
-                <div className="font-medium">Auto-Print Receipts</div>
-                <div className="text-sm text-muted-foreground">
-                  Print thermal receipt automatically on checkout
-                </div>
-              </div>
-              <div className="h-6 w-11 rounded-full bg-muted relative cursor-pointer">
-                <div className="absolute left-1 top-1 size-4 rounded-full bg-white shadow-sm" />
-              </div>
             </div>
           </div>
         </section>

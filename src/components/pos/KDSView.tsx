@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { KDSTicketCard, KDSTicket } from "./KDSTicketCard";
-import { ChefHat, Beer, Filter, LayoutGrid, Volume2, VolumeX } from "lucide-react";
+import { ChefHat, Beer, LayoutGrid, Volume2, VolumeX, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useKDSTickets, useUpdateKDSTicketStatus, useToggleKDSItem } from "@/lib/api-hooks";
 
-// Mock data removed in favor of live API data
-
 export const KDSView: React.FC = () => {
-  const { data: ticketData, isLoading } = useKDSTickets();
+  const { data: ticketData, isLoading, refetch, isFetching } = useKDSTickets();
   const updateStatus = useUpdateKDSTicketStatus();
   const toggleItem = useToggleKDSItem();
   const [activeStation, setActiveStation] = useState<"all" | "kitchen" | "bar">("all");
@@ -17,7 +15,6 @@ export const KDSView: React.FC = () => {
   const { playNewOrderSound } = useNotifications();
   const prevTicketCount = useRef(0);
 
-  // Map API data to frontend KDSTicket interface
   const tickets: KDSTicket[] = (ticketData?.results || []).map((t: any) => ({
     id: String(t.id),
     ticketNumber: t.ticket_number,
@@ -34,7 +31,6 @@ export const KDSView: React.FC = () => {
     })),
   }));
 
-  // Sound notification effect
   useEffect(() => {
     if (tickets.length > prevTicketCount.current && prevTicketCount.current > 0) {
       if (soundEnabled) {
@@ -44,7 +40,7 @@ export const KDSView: React.FC = () => {
     prevTicketCount.current = tickets.length;
   }, [tickets.length, soundEnabled, playNewOrderSound]);
 
-  const handleStatusChange = (id: string, newStatus: KDSTicket["status"]) => {
+  const handleStatusChange = (id: string, newStatus: KDSTicket["status"] | "served") => {
     updateStatus.mutate({ ticketId: id, status: newStatus });
   };
 
@@ -54,89 +50,127 @@ export const KDSView: React.FC = () => {
 
   const filteredTickets = tickets
     .filter(
-      (t) => (activeStation === "all" || t.station === activeStation) && t.status !== "served", // In a real KDS, hide tickets that are already served
+      (t) =>
+        (activeStation === "all" || t.station === activeStation) &&
+        t.status !== "served" &&
+        (t.status as string) !== "cancelled"
     )
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()); // FIFO: oldest first
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+  const pendingCount = filteredTickets.filter((t) => t.status === "pending").length;
+  const preparingCount = filteredTickets.filter((t) => t.status === "preparing").length;
+  const readyCount = filteredTickets.filter((t) => t.status === "ready").length;
 
   return (
-    <div className="flex flex-col h-screen bg-muted/30">
+    <div className="flex flex-col h-screen bg-[#f1f5f9] font-sans">
       {/* KDS Header */}
-      <header className="h-20 bg-card border-b px-8 flex items-center justify-between shadow-soft z-20">
-        <div className="flex items-center gap-6">
+      <header className="bg-white border-b border-slate-200/90 px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4 shadow-2xs z-20 shrink-0">
+        <div className="flex items-center gap-4 sm:gap-6 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-primary-foreground shadow-glow">
-              <ChefHat className="w-6 h-6" />
+            <div className="size-10 bg-slate-900 rounded-2xl flex items-center justify-center text-white shadow-2xs">
+              <ChefHat className="w-5 h-5" />
             </div>
-            <h1 className="text-2xl font-black tracking-tight">Kitchen Display</h1>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight leading-tight">
+                Kitchen Display System
+              </h1>
+              <p className="text-[11px] font-medium text-slate-400">
+                Live FIFO order queue &amp; preparation tracking
+              </p>
+            </div>
           </div>
 
-          <div className="h-8 w-px bg-border mx-2" />
+          <div className="hidden sm:block h-8 w-px bg-slate-200" />
 
-          <div className="flex bg-muted rounded-2xl p-1 gap-1">
+          <div className="flex bg-slate-100 border border-slate-200/80 rounded-2xl p-1 gap-1">
             <StationButton
               active={activeStation === "all"}
               onClick={() => setActiveStation("all")}
-              icon={<LayoutGrid className="w-4 h-4" />}
+              icon={<LayoutGrid className="w-3.5 h-3.5" />}
               label="All"
             />
             <StationButton
               active={activeStation === "kitchen"}
               onClick={() => setActiveStation("kitchen")}
-              icon={<ChefHat className="w-4 h-4" />}
+              icon={<ChefHat className="w-3.5 h-3.5" />}
               label="Kitchen"
             />
             <StationButton
               active={activeStation === "bar"}
               onClick={() => setActiveStation("bar")}
-              icon={<Beer className="w-4 h-4" />}
+              icon={<Beer className="w-3.5 h-3.5" />}
               label="Bar"
             />
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
-          <div className="flex flex-col items-end">
-            <span className="text-sm font-bold">{filteredTickets.length} Active Tickets</span>
-            <span className="text-xs text-muted-foreground">Updated just now</span>
+        <div className="flex items-center gap-3">
+          {/* Status Summary Pills */}
+          <div className="hidden md:flex items-center gap-2 mr-1">
+            <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              {pendingCount} Pending
+            </span>
+            <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              {preparingCount} Cooking
+            </span>
+            <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              {readyCount} Ready
+            </span>
           </div>
+
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            title="Refresh tickets"
+          >
+            <RefreshCw className={cn("w-4 h-4", isFetching && "animate-spin")} />
+          </button>
+
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
             className={cn(
-              "p-3 rounded-xl transition-all",
-              soundEnabled ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+              "h-10 w-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer",
+              soundEnabled
+                ? "bg-indigo-50 border-indigo-200 text-indigo-600"
+                : "bg-white border-slate-200 text-slate-400"
             )}
             title={soundEnabled ? "Mute Sound" : "Enable Sound"}
           >
-            {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-          </button>
-          <button className="p-3 bg-muted rounded-xl hover:bg-muted/80 transition-colors">
-            <Filter className="w-5 h-5 text-muted-foreground" />
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
-      {/* Tickets Grid */}
-      <main className="flex-1 overflow-x-auto p-8">
-        <div className="flex gap-6 h-full min-w-max pb-4">
-          {filteredTickets.map((ticket) => (
-            <div key={ticket.id} className="w-80 h-full shrink-0">
-              <KDSTicketCard
-                ticket={ticket}
-                onStatusChange={handleStatusChange}
-                onItemToggle={handleItemToggle}
-              />
+      {/* Tickets Board */}
+      <main className="flex-1 overflow-x-auto overflow-y-hidden p-5 sm:p-6">
+        {isLoading ? (
+          <div className="h-full flex items-center justify-center">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600" />
+          </div>
+        ) : filteredTickets.length === 0 ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center">
+            <div className="size-20 rounded-3xl bg-white border border-slate-200/90 shadow-2xs flex items-center justify-center mb-4">
+              <ChefHat className="w-10 h-10 text-slate-300" />
             </div>
-          ))}
-
-          {filteredTickets.length === 0 && (
-            <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground opacity-30">
-              <ChefHat className="w-24 h-24 mb-4" />
-              <p className="text-2xl font-bold italic tracking-widest uppercase">
-                All clear, Chef!
-              </p>
-            </div>
-          )}
-        </div>
+            <p className="text-lg font-black text-slate-800 tracking-tight">All Clear, Chef!</p>
+            <p className="text-xs text-slate-400 font-medium mt-1">
+              No active kitchen or bar tickets in the queue right now.
+            </p>
+          </div>
+        ) : (
+          <div className="flex gap-5 h-full min-w-max pb-2">
+            {filteredTickets.map((ticket) => (
+              <div key={ticket.id} className="w-80 h-full shrink-0">
+                <KDSTicketCard
+                  ticket={ticket}
+                  onStatusChange={handleStatusChange}
+                  onItemToggle={handleItemToggle}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </main>
     </div>
   );
@@ -153,10 +187,10 @@ const StationButton: React.FC<StationButtonProps> = ({ active, onClick, icon, la
   <button
     onClick={onClick}
     className={cn(
-      "flex items-center gap-2 px-4 py-1.5 rounded-xl text-sm font-bold transition-all duration-300",
+      "flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
       active
-        ? "bg-card text-foreground shadow-soft"
-        : "text-muted-foreground hover:text-foreground",
+        ? "bg-white text-slate-900 shadow-2xs"
+        : "text-slate-500 hover:text-slate-900"
     )}
   >
     {icon}

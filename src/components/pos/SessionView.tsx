@@ -58,6 +58,12 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
 
   const [viewMode, setViewMode] = useState<"history" | "menu">("history");
   const [showCheckout, setShowCheckout] = useState(false);
+  const [paidSaleInfo, setPaidSaleInfo] = useState<{
+    saleNumber: string;
+    paymentMethod: string;
+    amountPaid: number;
+    changeAmount: number;
+  } | null>(null);
   const [showSplit, setShowSplit] = useState(false);
   const [showManagerPin, setShowManagerPin] = useState(false);
   const [pendingAction, setPendingAction] = useState<{
@@ -176,29 +182,33 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
   const billTotal = isTaxInclusive ? billSubtotal : billSubtotal + billTax;
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen bg-background overflow-hidden">
+    <div className="flex flex-col lg:flex-row h-screen bg-[#f1f5f9] overflow-hidden font-sans">
       {/* Left Side: Order History */}
-      <div className="flex-1 flex flex-col min-w-0 border-r overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 border-r border-slate-200/90 overflow-hidden">
         {/* Header */}
-        <header className="h-16 border-b px-6 flex items-center justify-between bg-card/30 backdrop-blur-sm">
-          <div className="flex items-center gap-4">
-            <button onClick={onBack} className="p-2 hover:bg-muted rounded-full transition-colors">
+        <header className="h-16 border-b border-slate-200/90 px-5 sm:px-6 flex items-center justify-between bg-white shadow-2xs shrink-0">
+          <div className="flex items-center gap-3.5">
+            <button onClick={onBack} className="p-2 hover:bg-slate-100 text-slate-600 rounded-xl transition-colors cursor-pointer">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="font-bold text-lg flex items-center gap-2">
+              <h2 className="font-black text-base sm:text-lg text-slate-900 flex items-center gap-2">
                 Table {tableNumber}
-                {activeSession ? (
-                  <span className="text-xs font-normal px-2 py-0.5 bg-destructive/10 text-destructive rounded-full">
-                    Active
+                {paidSaleInfo ? (
+                  <span className="text-[10px] font-black uppercase px-2.5 py-0.5 bg-emerald-600 text-white rounded-full">
+                    PAID
+                  </span>
+                ) : activeSession ? (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full">
+                    Occupied
                   </span>
                 ) : (
-                  <span className="text-xs font-normal px-2 py-0.5 bg-success/10 text-success rounded-full">
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
                     Available
                   </span>
                 )}
               </h2>
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
                 <Clock className="w-3 h-3" />{" "}
                 {activeSession
                   ? `Active since ${new Date(activeSession.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
@@ -207,14 +217,14 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex bg-muted rounded-xl p-1 mr-2">
+            <div className="flex bg-slate-100 border border-slate-200/80 rounded-xl p-1 mr-1">
               <button
                 onClick={() => setViewMode("history")}
                 className={cn(
-                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all",
+                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
                   viewMode === "history"
-                    ? "bg-card shadow-soft text-primary"
-                    : "text-muted-foreground",
+                    ? "bg-white shadow-2xs text-slate-900"
+                    : "text-slate-500 hover:text-slate-800",
                 )}
               >
                 History
@@ -222,10 +232,10 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
               <button
                 onClick={() => setViewMode("menu")}
                 className={cn(
-                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all",
+                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
                   viewMode === "menu"
-                    ? "bg-card shadow-soft text-primary"
-                    : "text-muted-foreground",
+                    ? "bg-white shadow-2xs text-slate-900"
+                    : "text-slate-500 hover:text-slate-800",
                 )}
               >
                 Menu
@@ -233,7 +243,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
             </div>
             <button
               onClick={() => setShowSplit(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-secondary text-secondary-foreground rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
+              className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Split Bill
             </button>
@@ -367,10 +377,10 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
       </div>
 
       {/* Right Side: Current Draft & Actions */}
-      <div className="w-full lg:w-96 flex flex-col bg-card shadow-elevated z-10">
-        <div className="h-16 border-b px-6 flex items-center bg-card/50">
-          <h3 className="font-bold">Current Order</h3>
-          <span className="ml-auto bg-primary/10 text-primary text-xs font-bold px-2 py-1 rounded-lg">
+      <div className="w-full lg:w-96 flex flex-col bg-white shadow-sm z-10">
+        <div className="h-16 border-b border-slate-100 px-6 flex items-center bg-slate-50/50">
+          <h3 className="font-black text-sm text-slate-900">Current Order</h3>
+          <span className="ml-auto bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-bold px-2.5 py-0.5 rounded-lg">
             {draftItems.length} items
           </span>
         </div>
@@ -380,88 +390,108 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
             draftItems.map((item) => (
               <div
                 key={item.id}
-                className="bg-background/50 border rounded-2xl p-4 space-y-3 animate-in slide-in-from-right-4"
+                className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 space-y-3 animate-in slide-in-from-right-4"
               >
-                <div className="flex justify-between items-start">
-                  <p className="font-bold text-sm">{item.name}</p>
+                <div className="flex justify-between items-start gap-2">
+                  <p className="font-bold text-xs text-slate-900">{item.name}</p>
                   <button
                     onClick={() => handleRemoveDraft(item.id)}
-                    className="text-muted-foreground hover:text-destructive transition-colors"
+                    className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center bg-background border rounded-xl p-1 gap-4">
-                    <button className="p-1 hover:bg-muted rounded-lg transition-colors">
-                      <Minus className="w-4 h-4" />
+                  <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftItems((prev) =>
+                          prev
+                            .map((d) => (d.id === item.id ? { ...d, quantity: d.quantity - 1 } : d))
+                            .filter((d) => d.quantity > 0)
+                        )
+                      }
+                      className="p-1 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5 text-slate-600" />
                     </button>
-                    <span className="font-bold text-sm">{item.quantity}</span>
-                    <button className="p-1 hover:bg-muted rounded-lg transition-colors text-primary">
-                      <Plus className="w-4 h-4" />
+                    <span className="font-black text-xs text-slate-900 tabular-nums">{item.quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftItems((prev) =>
+                          prev.map((d) => (d.id === item.id ? { ...d, quantity: d.quantity + 1 } : d))
+                        )
+                      }
+                      className="p-1 hover:bg-indigo-50 rounded-lg transition-colors text-indigo-600 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <p className="font-bold">
-                    Ksh {(item.selling_price * item.quantity).toLocaleString()}
+                  <p className="font-black text-xs text-slate-900 tabular-nums">
+                    KES {(item.selling_price * item.quantity).toLocaleString()}
                   </p>
                 </div>
               </div>
             ))
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-muted-foreground opacity-40">
-              <Plus className="w-12 h-12 mb-2" />
-              <p className="text-sm font-medium text-center px-8">
-                No items in draft. Add from the menu to start.
+            <div className="h-full flex flex-col items-center justify-center text-slate-400">
+              <div className="size-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
+                <Plus className="w-6 h-6 text-slate-400" />
+              </div>
+              <p className="text-xs font-semibold text-center px-8">
+                No items in draft. Add from the menu to send to kitchen.
               </p>
             </div>
           )}
         </div>
 
-        <div className="p-6 bg-muted/30 space-y-4">
-          <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Order Total</span>
-              <span className="font-semibold">Ksh {subtotal.toLocaleString()}</span>
+        <div className="p-5 bg-slate-50/80 border-t border-slate-100 space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-medium">Order Total</span>
+              <span className="font-bold text-slate-800 tabular-nums">KES {subtotal.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Draft Items</span>
-              <span className="font-semibold text-primary">
-                + Ksh {draftTotal.toLocaleString()}
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-medium">Draft Items</span>
+              <span className="font-bold text-indigo-600 tabular-nums">
+                + KES {draftTotal.toLocaleString()}
               </span>
             </div>
-            <div className="h-px bg-border my-2" />
+            <div className="h-px bg-slate-200/80 my-2" />
             <div className="flex justify-between items-baseline">
-              <span className="font-bold">Total Bill</span>
-              <span className="text-2xl font-black text-primary">
-                Ksh {(subtotal + draftTotal).toLocaleString()}
+              <span className="font-black text-sm text-slate-900">Total Bill</span>
+              <span className="text-2xl font-black text-slate-900 tabular-nums">
+                KES {(subtotal + draftTotal).toLocaleString()}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               onClick={handleSendToKitchen}
               disabled={draftItems.length === 0}
               className={cn(
-                "col-span-2 py-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all",
+                "col-span-2 py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer",
                 draftItems.length > 0
-                  ? "bg-primary text-primary-foreground shadow-glow hover:scale-[1.02] active:scale-[0.98]"
-                  : "bg-muted text-muted-foreground cursor-not-allowed",
+                  ? "bg-slate-900 hover:bg-slate-800 text-white shadow-sm"
+                  : "bg-slate-200 text-slate-400 cursor-not-allowed",
               )}
             >
-              <Send className="w-5 h-5" />
+              <Send className="w-4 h-4" />
               Send to Kitchen
             </button>
             <button
               onClick={() => billRef.current && printElement(billRef.current)}
-              className="py-3 bg-card border rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-muted transition-colors"
+              className="py-3 bg-white border border-slate-200 rounded-2xl font-bold text-xs text-slate-700 flex items-center justify-center gap-1.5 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              <Receipt className="w-4 h-4" />
+              <Receipt className="w-4 h-4 text-slate-500" />
               Print Bill
             </button>
             <button
               onClick={() => setShowCheckout(true)}
-              className="py-3 bg-gold text-gold-foreground rounded-2xl font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+              className="py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               <CreditCard className="w-4 h-4" />
               Checkout
@@ -474,25 +504,40 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
       {showCheckout && (
         <CheckoutModal
           total={subtotal + draftTotal}
+          tableNumber={tableNumber}
           onClose={() => {
-            if (checkoutSession.isSuccess) {
+            if (paidSaleInfo || checkoutSession.isSuccess) {
               setShowCheckout(false);
               onBack(); // Return to map only on success
             } else {
               setShowCheckout(false);
             }
           }}
-          onConfirm={async (method) => {
+          onPrintBill={() => {
+            if (billRef.current) {
+              printElement(billRef.current);
+            }
+          }}
+          onConfirm={async (method, amountPaid) => {
             if (!activeSession) return;
-            await checkoutSession.mutateAsync({
+            const totalDue = subtotal + draftTotal;
+            const res = await checkoutSession.mutateAsync({
               sessionId: activeSession.id,
               paymentData: {
                 payment_method: method,
-                amount_paid: subtotal + draftTotal,
+                amount_paid: amountPaid,
                 discount_percentage: 0,
                 tax_percentage: 0,
               },
             });
+            const saleNumber = res?.sale_number || `BN-${activeSession.session_number?.slice(-6) || Date.now().toString().slice(-6)}`;
+            setPaidSaleInfo({
+              saleNumber,
+              paymentMethod: method.toUpperCase(),
+              amountPaid,
+              changeAmount: Math.max(0, amountPaid - totalDue),
+            });
+            return { sale_number: saleNumber };
           }}
         />
       )}
@@ -526,11 +571,16 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
           businessName={company?.name}
           address={company?.primary_address}
           phone={company?.phone_number}
+          kraPin={company?.tax_id}
           logoUrl={company?.logo}
           tableNumber={tableNumber}
-          waiterName="John Doe"
-          staffName="John Doe"
-          billNumber={`BN-${Math.floor(Math.random() * 10000)}`}
+          waiterName={activeSession?.waiter_name || "Floor Staff"}
+          staffName={activeSession?.waiter_name || "Floor Staff"}
+          billNumber={paidSaleInfo?.saleNumber || `TBL-${tableNumber}-${activeSession?.session_number?.slice(-4) || "00"}`}
+          paymentStatus={paidSaleInfo ? "PAID" : "UNPAID"}
+          paymentMethod={paidSaleInfo?.paymentMethod}
+          amountPaid={paidSaleInfo?.amountPaid}
+          changeAmount={paidSaleInfo?.changeAmount}
           items={[...orderHistory, ...draftItems].map((item) => ({
             name: item.name,
             quantity: item.quantity,
@@ -543,7 +593,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ tableNumber, onBack })
         <KOTTemplate
           ref={kotRef}
           tableNumber={tableNumber}
-          waiterName="John Doe"
+          waiterName={activeSession?.waiter_name || "Floor Staff"}
           orderType="Dine In"
           round={Math.max(...orderHistory.map((h) => h.round), 0) + 1}
           items={draftItems.map((d) => ({ name: d.name, quantity: d.quantity }))}

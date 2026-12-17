@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import React, { useState, useEffect } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   User,
   Building2,
@@ -25,51 +25,104 @@ import {
   TrendingUp,
   ExternalLink,
   Table as TableIcon,
+  Sliders,
+  Printer,
+  Volume2,
+  Monitor,
+  Sparkles,
+  BedDouble,
+  Shield,
+  KeyRound,
+  Lock,
+  Layers,
+  ArrowRight,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
-import { 
-  useUserProfile, 
-  useUpdateProfile, 
-  useCompany, 
+import {
+  useUserProfile,
+  useUpdateProfile,
+  useCompany,
   useUpdateCompany,
   useInventorySettings,
   useUpdateInventorySettings,
   useHRSettings,
-  useUpdateHRSettings
+  useUpdateHRSettings,
 } from "@/lib/api-hooks";
+import { useThemeStore } from "@/store/theme";
+import { getWorkspacePolicy, useWorkspaceStore } from "@/lib/workspaces";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/settings")({
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+    tab: (search.tab as string) || "account",
+  }),
   head: () => ({
     meta: [
-      { title: "Configuration — Fahari Nexus" },
+      { title: "Configuration & Preferences — Fahari Nexus" },
       {
         name: "description",
-        content: "Manage your account, business profile, and system preferences.",
+        content: "Manage personal workstation preferences, business operational settings, and module activations.",
       },
     ],
   }),
   component: SettingsPage,
 });
 
-type TabType = "account" | "business" | "pos" | "crm" | "hr" | "security" | "notifications";
+type TabType = "account" | "business" | "pos" | "hr" | "crm" | "access";
+
+const TABS: { id: TabType; label: string; icon: React.ComponentType<{ className?: string }>; description: string }[] = [
+  { id: "account", label: "My Profile & Preferences", icon: User, description: "Personal identity, hardware & workstation setup" },
+  { id: "business", label: "Business Organization", icon: Building2, description: "Company branding, legal name & KRA Tax PIN" },
+  { id: "pos", label: "Operations & POS Policies", icon: Settings2, description: "Restaurant, Bar, Lodges & cashier safeguards" },
+  { id: "hr", label: "HR & Payroll Setup", icon: Coins, description: "Shifts, payroll cycle, NSSF & NHIF compliance" },
+  { id: "crm", label: "Loyalty & Rewards", icon: Sparkles, description: "Customer reward points & redemption rules" },
+  { id: "access", label: "Team & Access Control", icon: ShieldCheck, description: "Staff directory & role permissions matrix" },
+];
 
 function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<TabType>("account");
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    return (search.tab as TabType) || "account";
+  });
+
+  useEffect(() => {
+    if (search.tab && TABS.some((t) => t.id === search.tab)) {
+      setActiveTab(search.tab as TabType);
+    }
+  }, [search.tab]);
+
+  const handleTabChange = (tabId: TabType) => {
+    setActiveTab(tabId);
+    navigate({ search: { tab: tabId }, replace: true });
+  };
 
   const { data: profile, isLoading: loadingProfile } = useUserProfile();
   const { data: company, isLoading: loadingCompany } = useCompany();
+  const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
+  const policy = getWorkspacePolicy(profile, selectedWorkspace);
+  const perms: string[] = Array.isArray((profile as any)?.permissions) ? (profile as any).permissions : [];
+  const canManageSystem = Boolean(profile?.is_superuser) || policy.isUnrestricted || perms.includes("utility.change_company");
+  const visibleTabs = TABS.filter((t) => t.id === "account" || canManageSystem);
 
+  useEffect(() => {
+    if (!canManageSystem && activeTab !== "account") {
+      setActiveTab("account");
+    }
+  }, [canManageSystem, activeTab]);
   const updateProfile = useUpdateProfile();
   const updateCompany = useUpdateCompany();
+
   const { data: invSettings, isLoading: loadingInvSettings } = useInventorySettings();
   const updateInvSettings = useUpdateInventorySettings();
 
   const { data: hrSettings, isLoading: loadingHRSettings } = useHRSettings();
   const updateHRSettings = useUpdateHRSettings();
 
-  // Local state for forms
+  const currentThemeMode = useThemeStore((s) => s.mode);
+  const setThemeMode = useThemeStore((s) => s.setMode);
+
+  // Local Form States
   const [profileForm, setProfileForm] = useState({
     first_name: "",
     last_name: "",
@@ -114,6 +167,15 @@ function SettingsPage() {
     kra_pin: "",
     nssf_code: "",
     nhif_code: "",
+  });
+
+  // Workstation / Local Preferences State
+  const [workstationPrefs, setWorkstationPrefs] = useState({
+    landingTerminal: localStorage.getItem("fahari-default-landing") || "/pos",
+    scanAudio: localStorage.getItem("fahari-scan-sound") || "chime",
+    receiptPrintPolicy: localStorage.getItem("fahari-receipt-print-policy") || "auto",
+    cashDrawerPulse: localStorage.getItem("fahari-cash-drawer-pulse") === "true",
+    tableDensity: localStorage.getItem("fahari-table-density") || "comfortable",
   });
 
   useEffect(() => {
@@ -182,39 +244,22 @@ function SettingsPage() {
     e.preventDefault();
     try {
       await updateProfile.mutateAsync(profileForm);
-      showSuccess();
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || "Failed to update profile");
-      setTimeout(() => setErrorMsg(null), 5000);
-    }
-  };
+      // Persist workstation local settings
+      localStorage.setItem("fahari-default-landing", workstationPrefs.landingTerminal);
+      localStorage.setItem("fahari-scan-sound", workstationPrefs.scanAudio);
+      localStorage.setItem("fahari-receipt-print-policy", workstationPrefs.receiptPrintPolicy);
+      localStorage.setItem("fahari-cash-drawer-pulse", String(workstationPrefs.cashDrawerPulse));
+      localStorage.setItem("fahari-table-density", workstationPrefs.tableDensity);
 
-  const handleInvSettingsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await updateInvSettings.mutateAsync(invForm);
-      showSuccess();
+      toast.success("Profile and workstation preferences saved!");
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || "Failed to update inventory settings");
-      setTimeout(() => setErrorMsg(null), 5000);
-    }
-  };
-
-  const handleHRSettingsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await updateHRSettings.mutateAsync(hrForm);
-      showSuccess();
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || "Failed to update HR settings");
-      setTimeout(() => setErrorMsg(null), 5000);
+      toast.error(err.response?.data?.error || "Failed to update profile");
     }
   };
 
   const handleCompanySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      // Create a payload based on the active tab to avoid validation errors on unrelated fields
       const payload =
         activeTab === "pos"
           ? {
@@ -238,1035 +283,849 @@ function SettingsPage() {
             };
 
       await updateCompany.mutateAsync(payload);
-      showSuccess();
+      toast.success("Business configuration updated successfully!");
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || "Failed to update company info");
-      setTimeout(() => setErrorMsg(null), 5000);
+      toast.error(err.response?.data?.error || "Failed to update business configuration");
     }
   };
 
-  const showSuccess = () => {
-    setIsSuccess(true);
-    setTimeout(() => setIsSuccess(false), 3000);
+  const handleHRSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updateHRSettings.mutateAsync(hrForm);
+      toast.success("HR and statutory settings updated!");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to update HR settings");
+    }
+  };
+
+  const handleCRMSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updateInvSettings.mutateAsync(invForm);
+      toast.success("Loyalty reward parameters saved!");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to update loyalty settings");
+    }
   };
 
   const isLoading = loadingProfile || loadingCompany || loadingHRSettings;
 
-  return (
-    <div className="px-6 md:px-10 py-8 max-w-[1200px] mx-auto">
-      {/* Header */}
-      <div className="mb-10">
-        <h1 className="font-display text-3xl text-foreground tracking-tight flex items-center gap-3">
-          <Settings2 className="size-8 text-brass" />
-          System Configuration
-        </h1>
-        <p className="text-muted-foreground mt-2 text-sm italic font-serif">
-          Tailor your experience and manage business credentials
-        </p>
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#f1f5f9] flex flex-col items-center justify-center font-sans">
+        <div className="size-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-bold text-slate-500">Loading Configuration Settings...</p>
       </div>
+    );
+  }
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-10">
-        {/* Sidebar Nav */}
-        <nav className="space-y-2">
-          <button
-            onClick={() => setActiveTab("account")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "account"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <User className="size-4" />
-            Account Profile
-          </button>
-          <button
-            onClick={() => setActiveTab("business")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "business"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Building2 className="size-4" />
-            Business Info
-          </button>
-          <button
-            onClick={() => setActiveTab("pos")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "pos"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Settings2 className="size-4" />
-            POS Configuration
-          </button>
-          <button
-            onClick={() => setActiveTab("crm")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "crm"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Users className="size-4" />
-            CRM & Loyalty
-          </button>
-          <button
-            onClick={() => setActiveTab("hr")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "hr"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Coins className="size-4" />
-            HR & Payroll Config
-          </button>
-          <button
-            onClick={() => setActiveTab("security")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "security"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <ShieldCheck className="size-4" />
-            Security & Auth
-          </button>
-          <button
-            onClick={() => setActiveTab("notifications")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
-              activeTab === "notifications"
-                ? "bg-brass/10 text-brass border border-brass/20 shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Bell className="size-4" />
-            Notifications
-          </button>
-        </nav>
-
-        {/* Content Area */}
-        <div className="space-y-6">
-          {/* Status Message */}
-          {isSuccess && (
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center gap-3 animate-in fade-in slide-in-from-top-4">
-              <CheckCircle2 className="size-5" />
-              <p className="text-sm font-medium">Settings saved successfully!</p>
+  return (
+    <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 lg:p-8 font-sans text-slate-800">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Executive Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                System Administration
+              </span>
             </div>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+              Configuration &amp; Personal Preferences
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Manage personal terminal options, organization details, operational module toggles, and staff privileges.
+            </p>
+          </div>
+
+          {canManageSystem && (
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+            <Link
+              to="/settings/users"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+            >
+              <Users className="size-3.5 text-indigo-600" />
+              <span>Staff Users</span>
+            </Link>
+            <Link
+              to="/settings/roles"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+            >
+              <ShieldCheck className="size-3.5 text-purple-600" />
+              <span>Access Roles</span>
+            </Link>
+            <Link
+              to="/financials/accounts"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+            >
+              <Layers className="size-3.5 text-emerald-600" />
+              <span>Chart of Accounts</span>
+            </Link>
+            <Link
+              to="/financials/settings"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shadow-2xs transition-all cursor-pointer"
+            >
+              <Sliders className="size-3.5 text-indigo-600" />
+              <span>GL Mapping</span>
+            </Link>
+          </div>
           )}
-          {errorMsg && (
-            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center gap-3 animate-in fade-in slide-in-from-top-4">
-              <XCircle className="size-5" />
-              <p className="text-sm font-medium">{errorMsg}</p>
-            </div>
-          )}
+        </div>
 
-          {isLoading ? (
-            <div className="h-[400px] flex flex-col items-center justify-center gap-4 text-muted-foreground border border-dashed border-border rounded-2xl">
-              <Loader2 className="size-10 animate-spin text-brass" />
-              <p className="font-serif italic">Retrieving configuration...</p>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-500">
-              {activeTab === "account" && (
-                <form onSubmit={handleProfileSubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">Personal Profile</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Your account identity
+        {/* Tab Selection Cards */}
+        <div className={cn("grid gap-2.5", visibleTabs.length === 1 ? "grid-cols-1 max-w-xs" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6")}>
+          {visibleTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => handleTabChange(tab.id)}
+                className={cn(
+                  "flex flex-col items-start p-3.5 rounded-2xl border text-left transition-all cursor-pointer shadow-2xs select-none",
+                  isActive
+                    ? "bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-indigo-500/20"
+                    : "bg-white border-slate-200/90 text-slate-600 hover:border-indigo-300 hover:bg-slate-50/70"
+                )}
+              >
+                <div
+                  className={cn(
+                    "size-8 rounded-xl flex items-center justify-center mb-2 shrink-0 transition-colors",
+                    isActive ? "bg-white/10 text-white" : "bg-slate-100 text-slate-600"
+                  )}
+                >
+                  <Icon className="size-4" />
+                </div>
+                <span className={cn("text-xs font-bold leading-tight", isActive ? "text-white" : "text-slate-800")}>
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Tab Panel */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+          {/* TAB 1: PERSONAL ACCOUNT & WORKSTATION PREFERENCES */}
+          {activeTab === "account" && (
+            <form onSubmit={handleProfileSubmit} className="divide-y divide-slate-100">
+              <div className="p-6 sm:p-8 bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="size-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-lg font-black text-indigo-200 shrink-0">
+                    {`${(profileForm.first_name || profile?.username || "U")[0] || ""}${(profileForm.last_name || "")[0] || ""}`.toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base font-black tracking-tight">
+                        {profileForm.first_name || profileForm.last_name
+                          ? `${profileForm.first_name} ${profileForm.last_name}`.trim()
+                          : profile?.username || "Active User"}
+                      </h3>
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+                        {profile?.role || (profile?.is_superuser ? "Superuser" : "Staff Member")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      {company?.name || "Active Tenant"} • {profileForm.email || "No email set"}
                     </p>
                   </div>
-                  <div className="p-8 space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          First Name
-                        </label>
-                        <input
-                          value={profileForm.first_name}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, first_name: e.target.value })
-                          }
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          Last Name
-                        </label>
-                        <input
-                          value={profileForm.last_name}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, last_name: e.target.value })
-                          }
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                        Email Address
-                      </label>
-                      <div className="relative">
-                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                        <input
-                          readOnly
-                          value={profileForm.email}
-                          className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/10 border border-border text-sm text-muted-foreground cursor-not-allowed italic"
-                        />
-                      </div>
-                      <p className="text-[10px] text-muted-foreground">
-                        Email is linked to your authentication provider
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                        Phone Number
-                      </label>
-                      <div className="relative">
-                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                        <input
-                          value={profileForm.phone}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, phone: e.target.value })
-                          }
-                          placeholder="+254..."
-                          className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                        Short Bio
-                      </label>
-                      <textarea
-                        value={profileForm.bio}
-                        onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
-                        rows={3}
-                        className="w-full p-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all resize-none"
-                        placeholder="Tell us about yourself..."
-                      />
-                    </div>
-                  </div>
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateProfile.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateProfile.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Save Changes
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {activeTab === "business" && (
-                <form onSubmit={handleCompanySubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">Business Profile</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Company details & billing
-                    </p>
-                  </div>
-                  <div className="p-8 space-y-6">
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                        Company Name
-                      </label>
-                      <div className="relative">
-                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                        <input
-                          value={companyForm.name}
-                          onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
-                          className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          Business Email
-                        </label>
-                        <input
-                          value={companyForm.email}
-                          onChange={(e) =>
-                            setCompanyForm({ ...companyForm, email: e.target.value })
-                          }
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          Business Phone
-                        </label>
-                        <input
-                          value={companyForm.phone_number}
-                          onChange={(e) =>
-                            setCompanyForm({ ...companyForm, phone_number: e.target.value })
-                          }
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                        Tax Identification (TIN/PIN)
-                      </label>
-                      <div className="relative">
-                        <ShieldCheck className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                        <input
-                          value={companyForm.tax_id}
-                          onChange={(e) =>
-                            setCompanyForm({ ...companyForm, tax_id: e.target.value })
-                          }
-                          className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all uppercase"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div className="md:col-span-2 space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          Street Address
-                        </label>
-                        <div className="relative">
-                          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                          <input
-                            value={companyForm.primary_address}
-                            onChange={(e) =>
-                              setCompanyForm({ ...companyForm, primary_address: e.target.value })
-                            }
-                            className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                          City
-                        </label>
-                        <input
-                          value={companyForm.city}
-                          onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })}
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateCompany.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateCompany.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Update Business
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {activeTab === "pos" && (
-                <form onSubmit={handleCompanySubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">POS Terminal Settings</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Toggle specialized POS features
-                    </p>
-                  </div>
-                  <div className="p-8 space-y-8">
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-orange-500/10 flex items-center justify-center border border-orange-500/20">
-                          <Utensils className="size-6 text-orange-500" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            Restaurant / Kitchen Section
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Enable specialized ordering for tables, kitchen tickets, and food
-                            categories.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompanyForm({
-                            ...companyForm,
-                            enable_restaurant_mode: !companyForm.enable_restaurant_mode,
-                          })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          companyForm.enable_restaurant_mode ? "bg-brass" : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            companyForm.enable_restaurant_mode ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20">
-                          <Wine className="size-6 text-purple-500" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            Bar / Drinks Section
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Enable specialized drink categories and bar-focused sales terminal.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompanyForm({
-                            ...companyForm,
-                            enable_bar_mode: !companyForm.enable_bar_mode,
-                          })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          companyForm.enable_bar_mode ? "bg-brass" : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            companyForm.enable_bar_mode ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
-                          <Users className="size-6 text-blue-500" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            HR Management Module
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Enable employee records, payroll, leave management, and performance
-                            tracking.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompanyForm({
-                            ...companyForm,
-                            enable_hr_module: !companyForm.enable_hr_module,
-                          })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          companyForm.enable_hr_module ? "bg-brass" : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            companyForm.enable_hr_module ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
-                          <Building2 className="size-6 text-emerald-500" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            Accommodation & Booking
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Enable room management, guest bookings, floor plans, and housekeeping
-                            status.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompanyForm({
-                            ...companyForm,
-                            enable_accommodation_module: !companyForm.enable_accommodation_module,
-                          })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          companyForm.enable_accommodation_module
-                            ? "bg-brass"
-                            : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            companyForm.enable_accommodation_module
-                              ? "translate-x-5"
-                              : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="border-t border-border pt-8 mt-8">
-                      <div className="flex items-center gap-2 mb-6">
-                        <TableIcon className="size-5 text-brass" />
-                        <h3 className="text-sm font-bold uppercase tracking-wider text-brass">Terminal Settings</h3>
-                      </div>
-
-                      <div className="space-y-6">
-                        <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                          <div>
-                            <h4 className="text-sm font-bold text-foreground">Tax-Inclusive Pricing</h4>
-                            <p className="text-xs text-muted-foreground mt-1">Prices shown include VAT (16%)</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCompanyForm({
-                                ...companyForm,
-                                tax_inclusive_pricing: !companyForm.tax_inclusive_pricing,
-                              })
-                            }
-                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              companyForm.tax_inclusive_pricing ? "bg-brass" : "bg-muted-foreground/30"
-                            }`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                companyForm.tax_inclusive_pricing ? "translate-x-5" : "translate-x-0"
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                          <div>
-                            <h4 className="text-sm font-bold text-foreground">Require Manager PIN to Clear Cart</h4>
-                            <p className="text-xs text-muted-foreground mt-1">Locks the sales basket; requires override to empty</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCompanyForm({
-                                ...companyForm,
-                                require_manager_to_clear_cart: !companyForm.require_manager_to_clear_cart,
-                              })
-                            }
-                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              companyForm.require_manager_to_clear_cart ? "bg-brass" : "bg-muted-foreground/30"
-                            }`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                companyForm.require_manager_to_clear_cart ? "translate-x-5" : "translate-x-0"
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        {companyForm.require_manager_to_clear_cart && (
-                          <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all animate-in slide-in-from-top-2 duration-200">
-                            <div>
-                              <h4 className="text-sm font-bold text-foreground">Manager Override PIN</h4>
-                              <p className="text-xs text-muted-foreground mt-1">4-digit security code for clear overrides</p>
-                            </div>
-                            <input
-                              type="text"
-                              maxLength={4}
-                              pattern="\d{4}"
-                              value={companyForm.manager_pin}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (/^\d*$/.test(val)) {
-                                  setCompanyForm({ ...companyForm, manager_pin: val });
-                                }
-                              }}
-                              className="w-20 h-10 px-3 text-center text-sm font-bold tracking-widest rounded-lg bg-muted border border-border focus:outline-none focus:ring-2 focus:ring-brass/20 text-foreground"
-                            />
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                          <div>
-                            <h4 className="text-sm font-bold text-foreground">Link POS Cash Payments to Register Drawer</h4>
-                            <p className="text-xs text-muted-foreground mt-1">Opens the cash drawer automatically on completion</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCompanyForm({
-                                ...companyForm,
-                                link_cash_register: !companyForm.link_cash_register,
-                              })
-                            }
-                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              companyForm.link_cash_register ? "bg-brass" : "bg-muted-foreground/30"
-                            }`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                companyForm.link_cash_register ? "translate-x-5" : "translate-x-0"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateCompany.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateCompany.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Save POS Config
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {activeTab === "crm" && (
-                <form onSubmit={handleInvSettingsSubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">CRM & Loyalty Program</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Manage customer engagement and rewards
-                    </p>
-                  </div>
-                  <div className="p-8 space-y-8">
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-amber-500/10 flex items-center justify-center border border-amber-500/20">
-                          <Coins className="size-6 text-amber-500" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            Loyalty Points Program
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Reward customers with points for every purchase that can be redeemed for discounts.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setInvForm({
-                            ...invForm,
-                            enable_loyalty_program: !invForm.enable_loyalty_program,
-                          })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          invForm.enable_loyalty_program ? "bg-brass" : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            invForm.enable_loyalty_program ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {invForm.enable_loyalty_program && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in slide-in-from-top-2">
-                        <div className="space-y-4">
-                          <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                            Earning Rate
-                          </label>
-                          <div className="relative">
-                            <TrendingUp className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                            <input
-                              type="number"
-                              value={invForm.loyalty_points_per_unit}
-                              onChange={(e) => setInvForm({ ...invForm, loyalty_points_per_unit: Number(e.target.value) })}
-                              className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                              placeholder="100"
-                            />
-                          </div>
-                          <p className="text-[10px] text-muted-foreground italic">
-                            Amount spent to earn 1 point (e.g. 100 KES = 1 Point)
-                          </p>
-                        </div>
-
-                        <div className="space-y-4">
-                          <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                            Redemption Value
-                          </label>
-                          <div className="relative">
-                            <Zap className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                            <input
-                              type="number"
-                              value={invForm.loyalty_point_value}
-                              onChange={(e) => setInvForm({ ...invForm, loyalty_point_value: Number(e.target.value) })}
-                              className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                              placeholder="1"
-                            />
-                          </div>
-                          <p className="text-[10px] text-muted-foreground italic">
-                            Monetary value of 1 point during checkout
-                          </p>
-                        </div>
-
-                        <div className="space-y-4">
-                          <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                            Min Points to Redeem
-                          </label>
-                          <div className="relative">
-                            <History className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                            <input
-                              type="number"
-                              value={invForm.min_points_to_redeem}
-                              onChange={(e) => setInvForm({ ...invForm, min_points_to_redeem: Number(e.target.value) })}
-                              className="w-full h-11 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all"
-                              placeholder="10"
-                            />
-                          </div>
-                        </div>
-                      </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-xl border",
+                      profileForm.enable_2fa
+                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
+                        : "bg-amber-500/15 text-amber-200 border-amber-400/30"
                     )}
-                  </div>
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateInvSettings.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateInvSettings.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Save CRM Config
-                    </button>
-                  </div>
-                </form>
-              )}
+                  >
+                    <ShieldCheck className="size-3.5" />
+                    {profileForm.enable_2fa ? "2FA Enabled" : "2FA Disabled"}
+                  </span>
+                </div>
+              </div>
 
-              {activeTab === "hr" && (
-                <form onSubmit={handleHRSettingsSubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">HR & Payroll Configuration</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Configure dynamic payroll cycles, statutory compliance, and sub-module activation
-                    </p>
-                  </div>
-                  <div className="p-8 space-y-6">
-                    <h3 className="font-serif text-lg text-brass border-b border-border/40 pb-2">Sub-Module Activation</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-muted/5 hover:border-brass/35 transition-all">
-                        <div>
-                          <h4 className="text-sm font-bold text-foreground">Leave Management</h4>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">Track employee paid & unpaid leaves</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setHrForm({ ...hrForm, enable_leave_management: !hrForm.enable_leave_management })}
-                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            hrForm.enable_leave_management ? "bg-brass" : "bg-muted-foreground/30"
-                          }`}
-                        >
-                          <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${
-                            hrForm.enable_leave_management ? "translate-x-5" : "translate-x-0"
-                          }`} />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-muted/5 hover:border-brass/35 transition-all">
-                        <div>
-                          <h4 className="text-sm font-bold text-foreground">Shift Schedules</h4>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">Assign shifts & working hour calendars</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setHrForm({ ...hrForm, enable_shift_management: !hrForm.enable_shift_management })}
-                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            hrForm.enable_shift_management ? "bg-brass" : "bg-muted-foreground/30"
-                          }`}
-                        >
-                          <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${
-                            hrForm.enable_shift_management ? "translate-x-5" : "translate-x-0"
-                          }`} />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-muted/5 hover:border-brass/35 transition-all">
-                        <div>
-                          <h4 className="text-sm font-bold text-foreground">Payroll Processing</h4>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">Process salaries, statutory deductions & slips</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setHrForm({ ...hrForm, enable_payroll_management: !hrForm.enable_payroll_management })}
-                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            hrForm.enable_payroll_management ? "bg-brass" : "bg-muted-foreground/30"
-                          }`}
-                        >
-                          <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${
-                            hrForm.enable_payroll_management ? "translate-x-5" : "translate-x-0"
-                          }`} />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-muted/5 hover:border-brass/35 transition-all">
-                        <div>
-                          <h4 className="text-sm font-bold text-foreground">Attendance & Clock In</h4>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">Enable smart clock-in controls and timers</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setHrForm({ ...hrForm, enable_attendance_tracking: !hrForm.enable_attendance_tracking })}
-                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            hrForm.enable_attendance_tracking ? "bg-brass" : "bg-muted-foreground/30"
-                          }`}
-                        >
-                          <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${
-                            hrForm.enable_attendance_tracking ? "translate-x-5" : "translate-x-0"
-                          }`} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <h3 className="font-serif text-lg text-brass border-b border-border/40 pb-2 mt-8">Statutory Registrations & Cycles</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">KRA Tax ID / PIN</label>
-                        <input
-                          value={hrForm.kra_pin}
-                          onChange={(e) => setHrForm({ ...hrForm, kra_pin: e.target.value })}
-                          placeholder="e.g. P051234567A"
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all uppercase font-mono"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">NSSF Code</label>
-                        <input
-                          value={hrForm.nssf_code}
-                          onChange={(e) => setHrForm({ ...hrForm, nssf_code: e.target.value })}
-                          placeholder="e.g. 1009923"
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all font-mono"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">NHIF / SHIF Code</label>
-                        <input
-                          value={hrForm.nhif_code}
-                          onChange={(e) => setHrForm({ ...hrForm, nhif_code: e.target.value })}
-                          placeholder="e.g. SHIF-88329"
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all font-mono"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Payroll Cycle</label>
-                        <select
-                          value={hrForm.payroll_cycle}
-                          onChange={(e) => setHrForm({ ...hrForm, payroll_cycle: e.target.value })}
-                          className="w-full h-11 px-4 rounded-lg bg-muted/40 border border-border text-sm focus:border-brass/60 outline-none transition-all font-mono"
-                        >
-                          <option value="weekly">Weekly</option>
-                          <option value="biweekly">Bi-weekly</option>
-                          <option value="monthly">Monthly</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateHRSettings.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateHRSettings.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Save HR Configurations
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {activeTab === "security" && (
-                <form onSubmit={handleProfileSubmit}>
-                  <div className="p-8 border-b border-border bg-muted/20">
-                    <h2 className="text-xl font-display text-foreground">Security & Access Control</h2>
-                    <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium">
-                      Manage authentication, users, and roles
-                    </p>
-                  </div>
-                  <div className="p-8 space-y-8">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <Link to="/settings/users" className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/50 hover:bg-muted/30 transition-all group">
-                        <div className="flex gap-4 items-center">
-                          <div className="size-12 rounded-xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
-                            <Users className="size-6 text-blue-500" />
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-foreground">User Management</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Add, remove, and manage system users</p>
-                          </div>
-                        </div>
-                        <ExternalLink className="size-5 text-muted-foreground group-hover:text-brass transition-colors" />
-                      </Link>
-
-                      <Link to="/settings/roles" className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/50 hover:bg-muted/30 transition-all group">
-                        <div className="flex gap-4 items-center">
-                          <div className="size-12 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20">
-                            <ShieldCheck className="size-6 text-purple-500" />
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-foreground">Roles & Permissions</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Configure access control rules</p>
-                          </div>
-                        </div>
-                        <ExternalLink className="size-5 text-muted-foreground group-hover:text-brass transition-colors" />
-                      </Link>
-                    </div>
-
-                    <div className="flex items-center justify-between p-6 rounded-2xl border border-border bg-muted/10 hover:border-brass/30 transition-all">
-                      <div className="flex gap-4">
-                        <div className="size-12 rounded-xl bg-brass/10 flex items-center justify-center border border-brass/20">
-                          <ShieldCheck className="size-6 text-brass" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-foreground">
-                            Two-Factor Authentication (2FA)
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Add an extra layer of security to your account.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProfileForm({ ...profileForm, enable_2fa: !profileForm.enable_2fa })
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          profileForm.enable_2fa ? "bg-brass" : "bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            profileForm.enable_2fa ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {profileForm.enable_2fa && (
-                      <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground ml-1">
-                          Verification Method
-                        </label>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProfileForm({ ...profileForm, two_factor_method: "email" })
-                            }
-                            className={`p-4 rounded-xl border text-left transition-all ${
-                              profileForm.two_factor_method === "email"
-                                ? "bg-brass/5 border-brass shadow-sm"
-                                : "bg-background border-border hover:border-brass/30"
-                            }`}
-                          >
-                            <Mail
-                              className={`size-5 mb-2 ${profileForm.two_factor_method === "email" ? "text-brass" : "text-muted-foreground"}`}
-                            />
-                            <p className="text-sm font-bold">Email Code</p>
-                            <p className="text-[10px] text-muted-foreground mt-1">
-                              Receive a 6-digit code via email on every login.
-                            </p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProfileForm({ ...profileForm, two_factor_method: "app" })
-                            }
-                            className={`p-4 rounded-xl border text-left transition-all ${
-                              profileForm.two_factor_method === "app"
-                                ? "bg-brass/5 border-brass shadow-sm"
-                                : "bg-background border-border hover:border-brass/30"
-                            }`}
-                          >
-                            <Zap
-                              className={`size-5 mb-2 ${profileForm.two_factor_method === "app" ? "text-brass" : "text-muted-foreground"}`}
-                            />
-                            <p className="text-sm font-bold">Authenticator App</p>
-                            <p className="text-[10px] text-muted-foreground mt-1">
-                              Use apps like Google Authenticator or Authy.
-                            </p>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="p-6 rounded-2xl bg-muted/5 border border-dashed border-border">
-                      <p className="text-xs text-muted-foreground leading-relaxed italic font-serif">
-                        <AlertCircle className="size-3 inline mr-1 mb-0.5" />
-                        When 2FA is enabled, you will be required to provide a verification code
-                        even if you have your password. Magic links will also require 2FA
-                        verification if enabled.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="p-8 bg-muted/10 border-t border-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={updateProfile.isPending}
-                      className="h-11 px-6 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-xs flex items-center gap-2 hover:bg-navy/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                    >
-                      {updateProfile.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Save className="size-4" />
-                      )}
-                      Update Security
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {activeTab === "notifications" && (
-                <div className="p-8 py-20 text-center">
-                  <Bell className="size-16 text-brass mx-auto mb-6 opacity-20" />
-                  <h2 className="font-display text-xl text-foreground">Notification Preferences</h2>
-                  <p className="text-sm text-muted-foreground mt-2 max-w-[400px] mx-auto italic font-serif">
-                    Configure SMS and Email alerts for low stock levels and successful sales.
+              <div className="p-6 sm:p-8 space-y-6">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Personal Identity &amp; Profile</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Your personal user account information across Fahari Nexus.
                   </p>
                 </div>
-              )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">First Name</label>
+                    <input
+                      type="text"
+                      value={profileForm.first_name}
+                      onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Last Name</label>
+                    <input
+                      type="text"
+                      value={profileForm.last_name}
+                      onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Email Address</label>
+                    <input
+                      type="email"
+                      value={profileForm.email}
+                      onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phone Number</label>
+                    <input
+                      type="text"
+                      value={profileForm.phone}
+                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Staff Bio / Title</label>
+                    <input
+                      type="text"
+                      value={profileForm.bio}
+                      onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                      placeholder="e.g. Senior Bar Manager & Beverage Sommelier"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Workstation Hardware & POS Preferences */}
+              <div className="p-6 sm:p-8 space-y-6 bg-slate-50/40">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Workstation &amp; Terminal Hardware</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Configure your physical register, sound alerts, printing behavior, and default launch terminal.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {/* Default Launch Terminal */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Monitor className="size-3.5 text-indigo-600" />
+                      <span>Default Launch Screen</span>
+                    </label>
+                    <select
+                      value={workstationPrefs.landingTerminal}
+                      onChange={(e) => setWorkstationPrefs({ ...workstationPrefs, landingTerminal: e.target.value })}
+                      className="w-full bg-white border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                    >
+                      <option value="/pos">Retail POS Terminal (/pos)</option>
+                      <option value="/restaurant">Restaurant Floor Plan (/restaurant)</option>
+                      <option value="/pos?section=bar">Bar &amp; Beverage Mode (/pos?section=bar)</option>
+                      <option value="/sales/dashboard">Sales Executive Dashboard (/sales/dashboard)</option>
+                      <option value="/">Enterprise Overview (/)</option>
+                    </select>
+                  </div>
+
+                  {/* Barcode Audio Feedback */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Volume2 className="size-3.5 text-amber-600" />
+                      <span>Scanner Audio Feedback</span>
+                    </label>
+                    <select
+                      value={workstationPrefs.scanAudio}
+                      onChange={(e) => setWorkstationPrefs({ ...workstationPrefs, scanAudio: e.target.value })}
+                      className="w-full bg-white border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                    >
+                      <option value="chime">Soft Chime (Recommended)</option>
+                      <option value="beep">Standard Scanner Beep</option>
+                      <option value="mute">Mute / Silent</option>
+                    </select>
+                  </div>
+
+                  {/* Thermal Printing Policy */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Printer className="size-3.5 text-emerald-600" />
+                      <span>Receipt Print Behavior</span>
+                    </label>
+                    <select
+                      value={workstationPrefs.receiptPrintPolicy}
+                      onChange={(e) => setWorkstationPrefs({ ...workstationPrefs, receiptPrintPolicy: e.target.value })}
+                      className="w-full bg-white border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                    >
+                      <option value="auto">Always Auto-Print Receipt on Checkout</option>
+                      <option value="prompt">Prompt Cashier for Print</option>
+                      <option value="manual">Manual Print Only</option>
+                    </select>
+                  </div>
+
+                  {/* Cash Drawer Pulse */}
+                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={workstationPrefs.cashDrawerPulse}
+                      onChange={(e) => setWorkstationPrefs({ ...workstationPrefs, cashDrawerPulse: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Pulse Cash Drawer</span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Send automatic electronic pulse to open till when cash payment completes.
+                      </span>
+                    </div>
+                  </label>
+
+                  {/* Two-Factor Authentication */}
+                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={profileForm.enable_2fa}
+                      onChange={(e) => setProfileForm({ ...profileForm, enable_2fa: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Two-Factor Authentication (2FA)</span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Require secondary one-time verification passcode on login.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Action Footer */}
+              <div className="p-6 bg-slate-50/80 flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-400">
+                  Settings are saved per user profile and local workstation.
+                </span>
+                <button
+                  type="submit"
+                  disabled={updateProfile.isPending}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs shadow-indigo-500/20 cursor-pointer transition-all"
+                >
+                  {updateProfile.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  <span>Save Preferences</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 2: BUSINESS ORGANIZATION */}
+          {activeTab === "business" && (
+            <form onSubmit={handleCompanySubmit} className="divide-y divide-slate-100">
+              <div className="p-6 sm:p-8 space-y-6">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Organization &amp; Tax Information</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Official business branding, legal credentials, and statutory KRA Tax PIN.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Business Name</label>
+                    <input
+                      type="text"
+                      value={companyForm.name}
+                      onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Official Email</label>
+                    <input
+                      type="email"
+                      value={companyForm.email}
+                      onChange={(e) => setCompanyForm({ ...companyForm, email: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Official Phone</label>
+                    <input
+                      type="text"
+                      value={companyForm.phone_number}
+                      onChange={(e) => setCompanyForm({ ...companyForm, phone_number: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">KRA Tax PIN / VAT #</label>
+                    <input
+                      type="text"
+                      value={companyForm.tax_id}
+                      onChange={(e) => setCompanyForm({ ...companyForm, tax_id: e.target.value })}
+                      placeholder="e.g. P051234567Z"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">City / Town</label>
+                    <input
+                      type="text"
+                      value={companyForm.city}
+                      onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Country</label>
+                    <input
+                      type="text"
+                      value={companyForm.country}
+                      onChange={(e) => setCompanyForm({ ...companyForm, country: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3 space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Physical Address</label>
+                    <input
+                      type="text"
+                      value={companyForm.primary_address}
+                      onChange={(e) => setCompanyForm({ ...companyForm, primary_address: e.target.value })}
+                      placeholder="Building, Street, Floor, Suite"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-6 bg-slate-50/80 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={updateCompany.isPending}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs shadow-indigo-500/20 cursor-pointer transition-all"
+                >
+                  {updateCompany.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  <span>Save Business Details</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 3: OPERATIONS & POS MODULES */}
+          {activeTab === "pos" && (
+            <form onSubmit={handleCompanySubmit} className="divide-y divide-slate-100">
+              <div className="p-6 sm:p-8 space-y-6">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Active Operational Modules</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Enable or disable specialized vertical business units.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_restaurant_mode}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_restaurant_mode: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Utensils className="size-3.5 text-amber-600" /> Restaurant &amp; Kitchen
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Enables table layout, kitchen portions, KDS display, and KOT printing.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_bar_mode}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_bar_mode: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Wine className="size-3.5 text-purple-600" /> Bar &amp; Lounge Mode
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Fast beverage dispensing, bar tab tracking, and bottle stock deduction.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_accommodation_module}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_accommodation_module: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <BedDouble className="size-3.5 text-emerald-600" /> Lodge Accommodation
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Room booking, night audits, housekeeping, and guest folios.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_hr_module}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_hr_module: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Users className="size-3.5 text-indigo-600" /> HR &amp; Payroll
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Employee rota shifts, leave management, and statutory payroll calculations.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Safeguards & POS Policies */}
+              <div className="p-6 sm:p-8 space-y-6 bg-slate-50/40">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Cashier Safeguards &amp; Checkout Rules</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Prevent accidental losses and unauthorized cart clears during operational shifts.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.require_manager_to_clear_cart}
+                      onChange={(e) => setCompanyForm({ ...companyForm, require_manager_to_clear_cart: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Require PIN to Clear Cart</span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Demands manager authorization PIN when a cashier attempts to cancel a busy basket.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.tax_inclusive_pricing}
+                      onChange={(e) => setCompanyForm({ ...companyForm, tax_inclusive_pricing: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Tax-Inclusive Shelf Prices</span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Product catalog selling prices already incorporate statutory 16% VAT.
+                      </span>
+                    </div>
+                  </label>
+
+                  <div className="space-y-1.5 p-4 rounded-2xl border border-slate-200 bg-white">
+                    <label className="text-xs font-bold text-slate-900 block">Manager Security Override PIN</label>
+                    <input
+                      type="password"
+                      maxLength={6}
+                      value={companyForm.manager_pin}
+                      onChange={(e) => setCompanyForm({ ...companyForm, manager_pin: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                    <span className="text-[10px] text-slate-400 block">4 to 6 digit authorization PIN</span>
+                  </div>
+                </div>
+
+                {/* Direct Financial GL Mapping Bridge */}
+                <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-4">
+                  <div>
+                    <h4 className="text-xs font-black text-indigo-950">Multi-Channel General Ledger Posting</h4>
+                    <p className="text-[11px] text-indigo-700 mt-0.5">
+                      Configure ledger accounts for Wholesale, Retail, Restaurant food, Bar beverages, and Lodge checkouts.
+                    </p>
+                  </div>
+                  <Link
+                    to="/financials/settings"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition-all cursor-pointer shrink-0"
+                  >
+                    <span>Configure GL Mapping</span>
+                    <ArrowRight className="size-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="p-6 bg-slate-50/80 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={updateCompany.isPending}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs shadow-indigo-500/20 cursor-pointer transition-all"
+                >
+                  {updateCompany.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  <span>Save Operations Config</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 4: HR & STATUTORY */}
+          {activeTab === "hr" && (
+            <form onSubmit={handleHRSubmit} className="divide-y divide-slate-100">
+              <div className="p-6 sm:p-8 space-y-6">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">HR, Shifts &amp; Statutory Compliance</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Configure staff attendance, payroll cycles, and statutory deduction codes.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Payroll Cycle</label>
+                    <select
+                      value={hrForm.payroll_cycle}
+                      onChange={(e) => setHrForm({ ...hrForm, payroll_cycle: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none"
+                    >
+                      <option value="monthly">Monthly Salary Cycle</option>
+                      <option value="biweekly">Bi-Weekly (Fortnightly)</option>
+                      <option value="weekly">Weekly Casual Wage Cycle</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Employer NSSF Code</label>
+                    <input
+                      type="text"
+                      value={hrForm.nssf_code}
+                      onChange={(e) => setHrForm({ ...hrForm, nssf_code: e.target.value })}
+                      placeholder="e.g. NSF-12345"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Employer SHIF / NHIF Code</label>
+                    <input
+                      type="text"
+                      value={hrForm.nhif_code}
+                      onChange={(e) => setHrForm({ ...hrForm, nhif_code: e.target.value })}
+                      placeholder="e.g. NHF-98765"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hrForm.enable_leave_management}
+                      onChange={(e) => setHrForm({ ...hrForm, enable_leave_management: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 size-4"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Leave Approvals</span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hrForm.enable_shift_management}
+                      onChange={(e) => setHrForm({ ...hrForm, enable_shift_management: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 size-4"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Shift Rota Scheduling</span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hrForm.enable_payroll_management}
+                      onChange={(e) => setHrForm({ ...hrForm, enable_payroll_management: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 size-4"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Payslip Generation</span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hrForm.enable_attendance_tracking}
+                      onChange={(e) => setHrForm({ ...hrForm, enable_attendance_tracking: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 size-4"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Biometric Clock-In</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="p-6 bg-slate-50/80 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={updateHRSettings.isPending}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs shadow-indigo-500/20 cursor-pointer transition-all"
+                >
+                  {updateHRSettings.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  <span>Save HR Policies</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 5: CRM & LOYALTY */}
+          {activeTab === "crm" && (
+            <form onSubmit={handleCRMSubmit} className="divide-y divide-slate-100">
+              <div className="p-6 sm:p-8 space-y-6">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Loyalty Program &amp; Customer Points</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Reward returning retail and dining guests with redeemable loyalty point cash-backs.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Spend Required for 1 Point (KES)
+                    </label>
+                    <input
+                      type="number"
+                      value={invForm.loyalty_points_per_unit}
+                      onChange={(e) => setInvForm({ ...invForm, loyalty_points_per_unit: Number(e.target.value) })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Value of 1 Point at Redemption (KES)
+                    </label>
+                    <input
+                      type="number"
+                      value={invForm.loyalty_point_value}
+                      onChange={(e) => setInvForm({ ...invForm, loyalty_point_value: Number(e.target.value) })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Minimum Points Required to Redeem
+                    </label>
+                    <input
+                      type="number"
+                      value={invForm.min_points_to_redeem}
+                      onChange={(e) => setInvForm({ ...invForm, min_points_to_redeem: Number(e.target.value) })}
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={invForm.enable_loyalty_program}
+                    onChange={(e) => setInvForm({ ...invForm, enable_loyalty_program: e.target.checked })}
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 size-4 cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">Enable Automated Customer Loyalty</span>
+                    <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                      Automatically accredits loyalty points to customer profiles upon receipt settlement.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="p-6 bg-slate-50/80 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={updateInvSettings.isPending}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs shadow-indigo-500/20 cursor-pointer transition-all"
+                >
+                  {updateInvSettings.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  <span>Save Loyalty Rules</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 6: TEAM & ACCESS CONTROL SHORTCUTS */}
+          {activeTab === "access" && (
+            <div className="p-6 sm:p-8 space-y-6">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Team, Staff &amp; Access Control</h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Manage individual cashier profiles, system access credentials, and granular permission matrices.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Link
+                  to="/settings/users"
+                  className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-indigo-400 hover:shadow-md transition-all group flex items-start justify-between cursor-pointer"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="size-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold shrink-0">
+                      <Users className="size-6" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
+                        Staff &amp; User Accounts
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Provision employee login credentials, set passwords, link to HR records, and assign operational branches.
+                      </p>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 mt-3">
+                        <span>Open Staff Directory</span>
+                        <ArrowRight className="size-3" />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+
+                <Link
+                  to="/settings/roles"
+                  className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-purple-400 hover:shadow-md transition-all group flex items-start justify-between cursor-pointer"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="size-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold shrink-0">
+                      <ShieldCheck className="size-6" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-black text-slate-900 group-hover:text-purple-600 transition-colors">
+                        Roles &amp; Security Permissions
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Define role privilege matrices for Super Admins, Cashiers, Waiters, Chefs, and inventory controllers.
+                      </p>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-600 mt-3">
+                        <span>Open Roles Matrix</span>
+                        <ArrowRight className="size-3" />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              </div>
             </div>
           )}
         </div>

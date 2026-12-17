@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, useEffect } from "react";
-import { 
-  Package, 
-  Search, 
-  Filter, 
-  Calendar, 
-  AlertTriangle, 
-  ShieldAlert, 
-  CheckCircle2, 
+import { useMemo, useState } from "react";
+import {
+  Package,
+  Search,
+  Filter,
+  Calendar,
+  AlertTriangle,
+  ShieldAlert,
+  CheckCircle2,
   TrendingDown,
   ChevronRight,
   ArrowRight,
@@ -15,19 +15,35 @@ import {
   History,
   ShieldCheck,
   Zap,
-  Bell
+  Bell,
+  Trash2,
+  Clock,
+  Layers,
+  Sparkles,
 } from "lucide-react";
-import { useBatches, useBatchAnalytics, useApproveBatch, useRejectBatch } from "@/lib/api-hooks";
+import {
+  useBatches,
+  useBatchAnalytics,
+  useApproveBatch,
+  useRejectBatch,
+  useDisposeBatch,
+  useProductStocks,
+} from "@/lib/api-hooks";
+import { useLedgers } from "@/lib/api-financials";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { 
-  Card, 
-  CardContent, 
-  CardHeader, 
-  CardTitle, 
-  CardDescription 
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -46,7 +62,22 @@ export const Route = createFileRoute("/inventory/batches")({
 
 function BatchControlCenter() {
   const [search, setSearch] = useState("");
-  const { data: batchesData, isLoading: batchesLoading } = useBatches();
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [disposingBatch, setDisposingBatch] = useState<any>(null);
+  const [disposalQuantities, setDisposalQuantities] = useState<Record<number, string>>({});
+  const [expenseAccount, setExpenseAccount] = useState<string>("");
+  const disposeBatch = useDisposeBatch();
+  const { data: ledgersData } = useLedgers();
+  const ledgers = Array.isArray(ledgersData) ? ledgersData : ledgersData?.results || [];
+
+  const { data: stocksData } = useProductStocks({ batch: disposingBatch?.id, is_active: true });
+  const stocks = Array.isArray(stocksData) ? stocksData : stocksData?.results || [];
+  const { data: batchesData, isLoading: batchesLoading } = useBatches({
+    page,
+    quality_status: statusFilter !== "ALL" ? statusFilter : undefined,
+    search: search || undefined,
+  });
   const { data: analyticsData, isLoading: analyticsLoading } = useBatchAnalytics();
   const approveBatch = useApproveBatch();
   const rejectBatch = useRejectBatch();
@@ -57,285 +88,545 @@ function BatchControlCenter() {
     return batchesData.results || [];
   }, [batchesData]);
 
+  const totalPages = batchesData?.count ? Math.ceil(batchesData.count / 10) : 1;
   const analytics = analyticsData || { summary: {}, alerts: [] };
-
-  const filteredBatches = useMemo(() => {
-    return batches.filter((b: any) => 
-      b.batch_number.toLowerCase().includes(search.toLowerCase()) ||
-      b.product_name?.toLowerCase().includes(search.toLowerCase()) ||
-      b.sku?.toLowerCase().includes(search.toLowerCase())
-    );
-  }, [batches, search]);
+  const filteredBatches = batches;
 
   const getStatusColor = (status: string) => {
     switch (status?.toUpperCase()) {
-      case 'APPROVED': return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20';
-      case 'PENDING': return 'text-amber-500 bg-amber-500/10 border-amber-500/20';
-      case 'REJECTED': return 'text-rose-500 bg-rose-500/10 border-rose-500/20';
-      default: return 'text-slate-500 bg-slate-500/10 border-slate-500/20';
+      case "APPROVED":
+        return "text-emerald-700 bg-emerald-50 border-emerald-200";
+      case "PENDING":
+        return "text-amber-800 bg-amber-50 border-amber-200";
+      case "REJECTED":
+        return "text-rose-700 bg-rose-50 border-rose-200";
+      default:
+        return "text-slate-700 bg-slate-100 border-slate-200";
     }
   };
 
-  const getExpiryLabel = (dateStr: string) => {
-    if (!dateStr) return { label: 'No Expiry', color: 'text-slate-400 bg-slate-400/5' };
-    const date = new Date(dateStr);
-    const today = new Date();
-    const diff = Math.ceil((date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const getExpiryLabel = (batch: any) => {
+    const dateStr = batch.expiry_date;
+    if (!dateStr)
+      return {
+        label: "No Expiry",
+        color: "text-slate-500 bg-slate-100",
+        barColor: "bg-slate-300",
+        progress: 0,
+      };
 
-    if (diff < 0) return { label: 'Expired', color: 'text-rose-500 bg-rose-500/10' };
-    if (diff <= 30) return { label: `${diff} Days`, color: 'text-amber-500 bg-amber-500/10' };
-    return { label: `${diff} Days`, color: 'text-emerald-500 bg-emerald-500/10' };
+    const expiryDate = new Date(dateStr);
+    const today = new Date();
+    const diffDays = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    const shelfLife = batch.shelf_life_days || 0;
+    const warningDays = shelfLife > 0 ? Math.max(1, Math.floor(shelfLife * 0.2)) : 30;
+    const criticalDays = shelfLife > 0 ? Math.max(1, Math.floor(shelfLife * 0.05)) : 7;
+
+    let progress = 0;
+    if (shelfLife > 0) {
+      progress = Math.max(0, Math.min(100, (diffDays / shelfLife) * 100));
+    } else {
+      if (diffDays > warningDays) progress = 100;
+      else if (diffDays > 0) progress = Math.max(10, (diffDays / warningDays) * 50);
+      else progress = 0;
+    }
+
+    if (diffDays < 0)
+      return {
+        label: "Expired",
+        color: "text-rose-700 bg-rose-100 font-black",
+        barColor: "bg-rose-500",
+        progress,
+      };
+    if (diffDays <= criticalDays)
+      return {
+        label: `${diffDays} Days Left`,
+        color: "text-rose-700 bg-rose-50 font-bold border border-rose-200",
+        barColor: "bg-rose-500",
+        progress,
+      };
+    if (diffDays <= warningDays)
+      return {
+        label: `${diffDays} Days Left`,
+        color: "text-amber-800 bg-amber-50 font-bold border border-amber-200",
+        barColor: "bg-amber-500",
+        progress,
+      };
+
+    return {
+      label: `${diffDays} Days`,
+      color: "text-emerald-700 bg-emerald-50 border border-emerald-200",
+      barColor: "bg-emerald-500",
+      progress,
+    };
   };
 
   return (
-    <div className="flex-1 space-y-8 p-8 pt-6 bg-background min-h-screen text-foreground transition-colors duration-500">
+    <div className="p-4 sm:p-6 md:p-8 space-y-6 bg-[#f1f5f9] min-h-screen font-sans">
       {/* Header Area */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <h2 className="text-4xl font-display tracking-tight text-foreground flex items-center gap-4">
-            <div className="size-12 rounded-2xl bg-brass/10 border border-brass/20 flex items-center justify-center text-brass">
-               <Zap className="size-6" />
-            </div>
-            Batch Control Center
-          </h2>
-          <p className="text-muted-foreground uppercase tracking-[0.3em] text-[10px] font-bold">
-            Real-time Expiry Intelligence & Multi-Batch Tracking
+      <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              Batch Control & FEFO Quality Engine
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live Expiry Sync
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 font-medium mt-1">
+            First-Expired First-Out (FEFO) shelf-life monitoring, quality approvals, and batch disposal.
           </p>
         </div>
-        
-        <div className="flex gap-4">
-           <Button variant="outline" className="bg-card/50 border-border text-foreground hover:bg-brass hover:text-navy transition-all gap-2 text-[10px] font-bold uppercase tracking-widest h-11 px-6">
-             <History className="size-4" />
-             Movement Logs
-           </Button>
-           <Button className="bg-brass text-navy font-bold uppercase tracking-widest text-[10px] h-11 px-6 hover:bg-brass-light transition-all shadow-lg shadow-brass/20">
-             <Plus className="size-4 mr-2" />
-             New QC Record
-           </Button>
+
+        <div className="flex items-center gap-2.5">
+          <Button
+            variant="outline"
+            className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <History className="size-3.5 text-slate-500" />
+            <span>Movement Logs</span>
+          </Button>
         </div>
       </div>
 
       {/* Analytics Grid */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {[
-          { title: "Total Batches", value: analytics.summary.total_alerts + batches.length, icon: Package, color: "text-blue-500", desc: "Active across branches" },
-          { title: "Expired Risks", value: analytics.summary.expired_count, icon: ShieldAlert, color: "text-rose-500", desc: "Immediate disposal required" },
-          { title: "Near Expiry", value: analytics.summary.near_expiry_count, icon: AlertTriangle, color: "text-amber-500", desc: "Expires within 30 days" },
-          { title: "Low Stock Alerts", value: analytics.summary.low_stock_count, icon: TrendingDown, color: "text-brass", desc: "Critically low depletion" },
-        ].map((stat, i) => (
-          <Card key={i} className="bg-card border-border overflow-hidden group hover:border-brass/30 transition-all duration-500 shadow-xl shadow-navy/5">
-            <CardContent className="p-6">
-               <div className="flex items-center justify-between mb-4">
-                 <div className={cn("p-2 rounded-lg bg-muted border border-border", stat.color)}>
-                    <stat.icon className="size-5" />
-                 </div>
-                 <Badge variant="outline" className="bg-muted text-[9px] border-border text-foreground">LIVE</Badge>
-               </div>
-               <div className="space-y-1">
-                 <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{stat.title}</p>
-                 <div className="flex items-baseline gap-2">
-                   <h3 className="text-3xl font-display text-foreground">{analyticsLoading ? <Skeleton className="h-8 w-12 bg-muted" /> : stat.value}</h3>
-                   <span className="text-[9px] text-muted-foreground font-medium">Items</span>
-                 </div>
-                 <p className="text-[10px] text-muted-foreground italic pt-2 border-t border-border mt-2">{stat.desc}</p>
-               </div>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            Total Active Batches
+          </span>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-xl font-black text-slate-900">
+              {analyticsLoading ? "..." : (analytics.summary?.total_alerts || 0) + batches.length}
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Lots</span>
+          </div>
+          <span className="text-[11px] font-medium text-slate-500 mt-1.5 flex items-center gap-1">
+            <Package className="size-3 text-slate-400" /> Active across branches
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "bg-white border rounded-2xl p-4 shadow-2xs",
+            (analytics.summary?.expired_count || 0) > 0 ? "border-rose-300 bg-rose-50/20" : "border-slate-200/90"
+          )}
+        >
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            Expired Lots
+          </span>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span
+              className={cn(
+                "text-xl font-black",
+                (analytics.summary?.expired_count || 0) > 0 ? "text-rose-600" : "text-slate-900"
+              )}
+            >
+              {analyticsLoading ? "..." : analytics.summary?.expired_count || 0}
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Action Required</span>
+          </div>
+          <span
+            className={cn(
+              "text-[11px] font-medium mt-1.5 flex items-center gap-1",
+              (analytics.summary?.expired_count || 0) > 0 ? "text-rose-700 font-bold" : "text-slate-400"
+            )}
+          >
+            <ShieldAlert className="size-3 text-rose-500" /> Immediate disposal needed
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "bg-white border rounded-2xl p-4 shadow-2xs",
+            (analytics.summary?.near_expiry_count || 0) > 0 ? "border-amber-300 bg-amber-50/20" : "border-slate-200/90"
+          )}
+        >
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            Near Expiry (&lt; 30D)
+          </span>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span
+              className={cn(
+                "text-xl font-black",
+                (analytics.summary?.near_expiry_count || 0) > 0 ? "text-amber-600" : "text-slate-900"
+              )}
+            >
+              {analyticsLoading ? "..." : analytics.summary?.near_expiry_count || 0}
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Batches</span>
+          </div>
+          <span
+            className={cn(
+              "text-[11px] font-medium mt-1.5 flex items-center gap-1",
+              (analytics.summary?.near_expiry_count || 0) > 0 ? "text-amber-700 font-bold" : "text-slate-400"
+            )}
+          >
+            <AlertTriangle className="size-3 text-amber-500" /> Clearance priority
+          </span>
+        </div>
+
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            Low Stock Depletion
+          </span>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-xl font-black text-slate-900">
+              {analyticsLoading ? "..." : analytics.summary?.low_stock_count || 0}
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Batches</span>
+          </div>
+          <span className="text-[11px] font-medium text-slate-500 mt-1.5 flex items-center gap-1">
+            <TrendingDown className="size-3 text-slate-400" /> Critically low quantities
+          </span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Main Content Layout: Table + Live Alerts Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Batch Table */}
-        <div className="lg:col-span-2 space-y-6">
-           <div className="flex items-center justify-between gap-4">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <Input 
-                  placeholder="Search Batch ID, Product, or SKU..." 
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-10 h-12 bg-card/50 border-border focus:border-brass/50 rounded-xl text-xs"
-                />
-              </div>
-               <div className="flex gap-2">
-                  <Button variant="outline" className="h-12 w-12 p-0 rounded-xl bg-card/50 border-border hover:bg-muted text-muted-foreground transition-all">
-                    <Filter className="size-4" />
-                  </Button>
-                  <Button variant="outline" className="h-12 w-12 p-0 rounded-xl bg-card/50 border-border hover:bg-muted text-muted-foreground transition-all">
-                    <Calendar className="size-4" />
-                  </Button>
-               </div>
-           </div>
+        <div className="lg:col-span-2 space-y-4">
+          {/* Filter Bar */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-3 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="relative flex-1 w-full sm:max-w-xs">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <input
+                placeholder="Search Batch ID, Product, or SKU..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:bg-white focus:border-indigo-500 transition-all"
+              />
+            </div>
 
-           <div className="rounded-3xl border border-border bg-card/40 overflow-hidden backdrop-blur-sm shadow-2xl shadow-navy/5">
-             <Table>
-               <TableHeader className="bg-muted/30">
-                 <TableRow className="border-border hover:bg-transparent">
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold h-14">Batch Reference</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold h-14">Product Entity</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold h-14">Expiry Health</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold h-14">QC Status</TableHead>
-                   <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold h-14">Actions</TableHead>
-                 </TableRow>
-               </TableHeader>
-               <TableBody>
-                 {batchesLoading ? (
-                   Array.from({ length: 5 }).map((_, i) => (
-                      <TableRow key={i} className="border-border">
-                         <TableCell colSpan={5}><Skeleton className="h-12 w-full bg-muted" /></TableCell>
-                      </TableRow>
-                   ))
-                 ) : filteredBatches.map((batch: any) => {
-                   const expiry = getExpiryLabel(batch.expiry_date);
-                   return (
-                    <TableRow key={batch.id} className="border-border hover:bg-muted/40 group transition-all duration-300">
-                      <TableCell>
-                        <div className="flex flex-col">
-                           <span className="text-[11px] font-mono text-brass font-bold tracking-tight">{batch.batch_number}</span>
-                           <span className="text-[9px] text-muted-foreground uppercase tracking-widest">MFG: {batch.manufacturing_date}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                            <div className="size-9 rounded-xl bg-muted border border-border flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors">
-                               <Package className="size-4" />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+                {(["ALL", "APPROVED", "PENDING", "REJECTED"] as const).map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => {
+                      setStatusFilter(s);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                      statusFilter === s ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-800"
+                    )}
+                  >
+                    {s === "ALL" ? "All" : s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Table Container */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-3.5 px-4 sm:px-6">Batch Reference</th>
+                    <th className="py-3.5 px-4">Product SKU</th>
+                    <th className="py-3.5 px-4">Expiry Health (FEFO)</th>
+                    <th className="py-3.5 px-4">QC Status</th>
+                    <th className="py-3.5 px-4 sm:px-6 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                  {batchesLoading ? (
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <tr key={i}>
+                        <td colSpan={5} className="py-6 px-6">
+                          <div className="animate-pulse h-6 bg-slate-100 rounded-lg w-full" />
+                        </td>
+                      </tr>
+                    ))
+                  ) : filteredBatches.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-16 text-center text-slate-400">
+                        <Package className="size-8 mx-auto mb-2 opacity-30" />
+                        <span>No batch records matching criteria</span>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredBatches.map((batch: any) => {
+                      const expiry = getExpiryLabel(batch);
+                      return (
+                        <tr key={batch.id} className="hover:bg-slate-50/80 transition-colors group">
+                          <td className="py-3.5 px-4 sm:px-6">
+                            <div>
+                              <span className="font-mono text-indigo-600 font-bold text-xs block">
+                                {batch.batch_number}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                MFG: {batch.manufacturing_date || "N/A"}
+                              </span>
                             </div>
-                            <div className="flex flex-col">
-                              <span className="text-xs font-bold text-foreground">{batch.product_name}</span>
-                              <span className="text-[9px] text-muted-foreground font-mono">{batch.sku}</span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div>
+                              <span className="font-bold text-slate-800 text-xs block truncate max-w-[180px]">
+                                {batch.product_name}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-400">{batch.sku}</span>
                             </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                         <div className="flex flex-col gap-1">
-                           <Badge variant="outline" className={cn("w-fit text-[9px] font-bold px-2 py-0.5 rounded-full border-none", expiry.color)}>
-                             {expiry.label}
-                           </Badge>
-                           <div className="w-24 h-1 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full bg-brass/40" style={{ width: '65%' }} />
-                           </div>
-                         </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={cn("text-[9px] font-bold border-border", getStatusColor(batch.quality_status))}>
-                          {batch.quality_status || 'PENDING'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:bg-muted text-muted-foreground">
-                              <MoreVertical className="size-4 text-muted-foreground" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground w-40">
-                             <DropdownMenuItem 
-                               onClick={() => approveBatch.mutate(batch.id, { onSuccess: () => toast.success("Batch approved successfully!") })}
-                               className="text-[10px] uppercase font-bold tracking-widest gap-2 focus:bg-brass focus:text-navy cursor-pointer"
-                             >
-                                <ShieldCheck className="size-3.5" /> Approve Batch
-                             </DropdownMenuItem>
-                             <DropdownMenuItem 
-                               onClick={() => rejectBatch.mutate(batch.id, { onSuccess: () => toast.success("Batch rejected successfully!") })}
-                               className="text-[10px] uppercase font-bold tracking-widest gap-2 focus:bg-rose-500 focus:text-white cursor-pointer"
-                             >
-                                <ShieldAlert className="size-3.5" /> Flag Issue
-                             </DropdownMenuItem>
-                             <DropdownMenuItem className="text-[10px] uppercase font-bold tracking-widest gap-2 focus:bg-muted cursor-pointer">
-                                <History className="size-3.5" /> View Movements
-                             </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                   )
-                 })}
-               </TableBody>
-             </Table>
-           </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="space-y-1">
+                              <span
+                                className={cn(
+                                  "inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold",
+                                  expiry.color
+                                )}
+                              >
+                                {expiry.label}
+                              </span>
+                              <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className={cn("h-full transition-all duration-700", expiry.barColor)}
+                                  style={{ width: `${expiry.progress}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={cn(
+                                "inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border",
+                                getStatusColor(batch.quality_status)
+                              )}
+                            >
+                              {batch.quality_status || "PENDING"}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 sm:px-6 text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer">
+                                  <MoreVertical className="size-4" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="bg-white border border-slate-200 text-slate-800 rounded-xl shadow-lg p-1 w-44">
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    approveBatch.mutate(batch.id, {
+                                      onSuccess: () => toast.success("Batch approved successfully!"),
+                                    })
+                                  }
+                                  className="text-xs font-semibold py-2 px-3 rounded-lg hover:bg-slate-100 text-emerald-600 gap-2 cursor-pointer"
+                                >
+                                  <ShieldCheck className="size-3.5" /> Approve Batch
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    rejectBatch.mutate(batch.id, {
+                                      onSuccess: () => toast.success("Batch flagged successfully!"),
+                                    })
+                                  }
+                                  className="text-xs font-semibold py-2 px-3 rounded-lg hover:bg-slate-100 text-amber-600 gap-2 cursor-pointer"
+                                >
+                                  <ShieldAlert className="size-3.5" /> Flag Issue
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => setDisposingBatch(batch)}
+                                  className="text-xs font-semibold py-2 px-3 rounded-lg hover:bg-rose-50 text-rose-600 gap-2 cursor-pointer"
+                                >
+                                  <Trash2 className="size-3.5" /> Dispose Expired
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-500">
+                  Page <span className="text-slate-900 font-bold">{page}</span> of{" "}
+                  <span className="text-slate-900 font-bold">{totalPages}</span>
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    disabled={page === 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    disabled={page === totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Real-time Alerts Sidebar */}
-        <div className="space-y-6">
-           <Card className="bg-card border-brass/20 shadow-2xl shadow-brass/5">
-             <CardHeader className="border-b border-border bg-muted/30">
-                <CardTitle className="text-xs font-bold uppercase tracking-[0.2em] text-brass flex items-center justify-between">
-                   Live Alert Engine
-                   <Bell className="size-4 animate-pulse" />
-                </CardTitle>
-             </CardHeader>
-             <CardContent className="p-0">
-               <ScrollArea className="h-[500px]">
-                 <div className="divide-y divide-border">
-                    {analytics.alerts.length === 0 ? (
-                      <div className="p-8 text-center space-y-3">
-                         <CheckCircle2 className="size-8 text-emerald-500 mx-auto" />
-                         <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">No Critical Threats</p>
-                      </div>
-                    ) : analytics.alerts.map((alert: any, i: number) => (
-                      <div key={i} className="p-4 hover:bg-muted/30 transition-colors group cursor-pointer">
-                         <div className="flex gap-3">
-                            <div className={cn(
-                              "size-8 rounded-lg flex items-center justify-center shrink-0 border border-border",
-                              alert.type === 'expired' ? "bg-rose-500/10 text-rose-500" : 
-                              alert.type === 'near_expiry' ? "bg-amber-500/10 text-amber-500" : "bg-brass/10 text-brass"
-                            )}>
-                               {alert.type === 'expired' ? <ShieldAlert className="size-4" /> : 
-                                alert.type === 'near_expiry' ? <AlertTriangle className="size-4" /> : <TrendingDown className="size-4" />}
-                            </div>
-                            <div className="flex-1 space-y-1">
-                               <p className="text-[11px] font-bold text-foreground leading-snug group-hover:text-brass transition-colors">{alert.message}</p>
-                               <div className="flex items-center gap-2">
-                                  <span className="text-[9px] text-muted-foreground uppercase font-bold tracking-wider">{alert.product}</span>
-                                  <ChevronRight className="size-2.5 text-muted-foreground" />
-                                  <span className="text-[9px] text-muted-foreground font-mono">{alert.batch || alert.branch}</span>
-                               </div>
-                            </div>
-                            <ArrowRight className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-all translate-x--2 group-hover:translate-x-0" />
-                         </div>
-                      </div>
-                    ))}
-                 </div>
-               </ScrollArea>
-             </CardContent>
-             <div className="p-4 border-t border-border bg-muted/20 text-center">
-                <Button variant="link" className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground hover:text-brass transition-all">
-                   Configure Thresholds
-                </Button>
-             </div>
-           </Card>
+        {/* Live Alerts Sidebar */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 shadow-2xs flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                <Bell className="size-3.5 text-indigo-600 animate-pulse" />
+                Live Expiry Engine
+              </h3>
+              <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                Telemetry
+              </span>
+            </div>
 
-           <div className="p-6 rounded-3xl bg-blue-500/5 border border-blue-500/10 space-y-4">
-              <h4 className="text-[10px] font-bold uppercase tracking-widest text-blue-400 flex items-center gap-2">
-                 <ShieldCheck className="size-4" />
-                 Smart Engine Tip
-              </h4>
-              <p className="text-[11px] text-blue-600/80 dark:text-blue-200/60 leading-relaxed italic">
-                 Products like Bread have a high-risk profile. We recommend setting a 2-day buffer for near-expiry alerts on these categories.
-              </p>
-           </div>
+            <ScrollArea className="h-[460px] pr-2 pt-2">
+              <div className="divide-y divide-slate-100">
+                {analytics.alerts.length === 0 ? (
+                  <div className="py-16 text-center space-y-2">
+                    <CheckCircle2 className="size-8 text-emerald-500 mx-auto" />
+                    <p className="text-xs font-bold text-slate-700">No Critical Threats</p>
+                    <p className="text-[11px] text-slate-400">All inventory batches are within healthy shelf-life.</p>
+                  </div>
+                ) : (
+                  analytics.alerts.map((alert: any, i: number) => (
+                    <div key={i} className="py-3 hover:bg-slate-50 transition-colors group cursor-pointer">
+                      <div className="flex items-start gap-2.5">
+                        <div
+                          className={cn(
+                            "size-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                            alert.type === "expired"
+                              ? "bg-rose-50 text-rose-600"
+                              : alert.type === "near_expiry"
+                              ? "bg-amber-50 text-amber-600"
+                              : "bg-slate-100 text-slate-600"
+                          )}
+                        >
+                          {alert.type === "expired" ? (
+                            <ShieldAlert className="size-3.5" />
+                          ) : alert.type === "near_expiry" ? (
+                            <AlertTriangle className="size-3.5" />
+                          ) : (
+                            <TrendingDown className="size-3.5" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-indigo-600 transition-colors">
+                            {alert.message}
+                          </p>
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5">
+                            <span className="font-semibold text-slate-600 truncate">{alert.product}</span>
+                            <span>•</span>
+                            <span className="font-mono">{alert.batch || alert.branch}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+          </div>
         </div>
       </div>
-    </div>
-  );
-}
 
-function Plus(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 12h14" />
-      <path d="M12 5v14" />
-    </svg>
+      {/* Disposal Dialog */}
+      <Dialog open={!!disposingBatch} onOpenChange={(open) => !open && setDisposingBatch(null)}>
+        <DialogContent className="sm:max-w-md bg-white text-slate-900 border border-slate-200 rounded-3xl p-6 font-sans">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
+              <Trash2 className="size-5 text-rose-500" />
+              Batch Disposal &amp; GL Write-Off
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Record disposal of spoiled or expired stock for Batch {disposingBatch?.batch_number}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs font-bold text-slate-700">Expense / Shrinkage Account</Label>
+              <Select value={expenseAccount} onValueChange={setExpenseAccount}>
+                <SelectTrigger className="w-full mt-1.5 bg-slate-50 border-slate-200 text-xs rounded-xl">
+                  <SelectValue placeholder="Select GL ledger account..." />
+                </SelectTrigger>
+                <SelectContent className="bg-white border-slate-200 text-slate-800">
+                  {ledgers.map((l: any) => (
+                    <SelectItem key={l.id} value={l.id.toString()} className="text-xs">
+                      {l.name} ({l.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-xs font-bold text-slate-700">Branch Stock Breakdown</Label>
+              <div className="mt-1.5 border border-slate-200 rounded-2xl p-3 bg-slate-50 space-y-2 max-h-48 overflow-y-auto">
+                {stocks.map((stock: any) => (
+                  <div key={stock.id} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-semibold text-slate-700 truncate">{stock.branch_name}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] text-slate-400 font-mono">Avail: {stock.quantity}</span>
+                      <input
+                        type="number"
+                        placeholder="0"
+                        value={disposalQuantities[stock.id] || ""}
+                        onChange={(e) =>
+                          setDisposalQuantities((prev) => ({ ...prev, [stock.id]: e.target.value }))
+                        }
+                        className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-right"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setDisposingBatch(null)}
+              className="rounded-xl border-slate-200 text-xs font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={disposeBatch.isPending || !expenseAccount}
+              onClick={() => {
+                disposeBatch.mutate(
+                  {
+                    id: disposingBatch.id,
+                    expense_account_id: expenseAccount ? Number(expenseAccount) : undefined,
+                    disposals: Object.entries(disposalQuantities).map(([stock_id, quantity]) => ({
+                      stock_id: Number(stock_id),
+                      quantity: Number(quantity),
+                    })),
+                  },
+                  {
+                    onSuccess: () => {
+                      toast.success("Batch written off and disposed successfully!");
+                      setDisposingBatch(null);
+                    },
+                    onError: () => toast.error("Failed to dispose batch."),
+                  }
+                );
+              }}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+            >
+              {disposeBatch.isPending ? "Writing Off..." : "Confirm Disposal"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

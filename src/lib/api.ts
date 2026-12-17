@@ -12,11 +12,34 @@ export const api = axios.create({
   },
 });
 
-// Request interceptor: Attach Bearer token
+// Request interceptor: Attach Bearer token and Multi-Tenant Company ID
 api.interceptors.request.use((config) => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("fahari-token") : null;
-  if (token && !config.headers.Authorization) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("fahari-token");
+    if (token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    // Attach verified multi-tenant company header (for authenticated data requests)
+    const isAuthEndpoint = config.url?.includes("/auth/login") || config.url?.includes("/auth/token");
+    let companyId = localStorage.getItem("fahari-company-id");
+    if (!companyId) {
+      const userStr = localStorage.getItem("fahari-user");
+      if (userStr) {
+        try {
+          const userObj = JSON.parse(userStr);
+          if (userObj.company_id) {
+            companyId = String(userObj.company_id);
+            localStorage.setItem("fahari-company-id", companyId);
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+    if (!isAuthEndpoint && companyId && !config.headers["X-Company-Id"]) {
+      config.headers["X-Company-Id"] = companyId;
+    }
   }
 
   // Log all requests in development
@@ -37,6 +60,7 @@ export const clearAuthData = () => {
     localStorage.removeItem("fahari-token");
     localStorage.removeItem("fahari-refresh");
     localStorage.removeItem("fahari-user");
+    localStorage.removeItem("fahari-company-id");
   }
 };
 

@@ -1,16 +1,21 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useState, useMemo } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   TrendingUp,
   ShoppingCart,
   DollarSign,
   Activity,
   PieChart as PieIcon,
-  BarChart3,
-  ArrowUpRight,
-  ArrowDownRight,
   Clock,
   CreditCard,
   Zap,
+  ArrowLeft,
+  Smartphone,
+  Banknote,
+  Receipt,
+  RefreshCw,
+  ArrowUpRight,
+  Users,
 } from "lucide-react";
 import {
   AreaChart,
@@ -27,7 +32,7 @@ import {
   Bar,
   Legend,
 } from "recharts";
-import { useDashboardStats, useReports } from "@/lib/api-hooks";
+import { useDashboardStats, useSales, useCompany } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/sales/dashboard")({
@@ -40,342 +45,661 @@ export const Route = createFileRoute("/sales/dashboard")({
   component: SalesDashboardPage,
 });
 
-const COLORS = ["#D4AF37", "#1A2B3C", "#708090", "#4A5D23", "#8B0000"];
+const MODERN_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#0284c7", "#8b5cf6", "#ec4899"];
 
-function SalesDashboardPage() {
-  const { data: stats, isLoading: statsLoading } = useDashboardStats();
-  const { data: reportData, isLoading: reportLoading } = useReports({ type: "sales_summary" });
+export function SalesDashboardPage() {
+  const [timeRange, setTimeRange] = useState<"today" | "week" | "month">("month");
+  const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useDashboardStats();
+  const { data: salesData, isLoading: salesLoading, refetch: refetchSales } = useSales();
+  const { data: company } = useCompany();
+
+  const allSales = useMemo(() => {
+    if (!salesData) return [];
+    const raw = Array.isArray(salesData) ? salesData : salesData.results || [];
+    if (!company) return raw;
+
+    const hasRetail = Boolean(company.enable_retail_mode || company.enable_wholesale_mode);
+    const hasRestaurant = Boolean(company.enable_restaurant_mode);
+    const hasBar = Boolean(company.enable_bar_mode);
+    const hasFoodBev = hasRestaurant || hasBar;
+
+    return raw.filter((s: any) => {
+      const hasTable = Boolean(s.table_number);
+      const isBar = s.order_type === "bar";
+      const hasMenuItems = (s.items || []).some(
+        (i: any) => i.product_type === "menu_item" || i.category_type === "restaurant" || i.category_type === "bar"
+      );
+      const isFoodBevSale = hasTable || isBar || hasMenuItems;
+
+      if (hasFoodBev && !hasRetail) return isFoodBevSale;
+      if (hasRetail && !hasFoodBev) return !isFoodBevSale;
+      if (!hasRestaurant && hasTable) return false;
+      if (!hasBar && isBar) return false;
+      return true;
+    });
+  }, [salesData, company]);
+
+  // Filter sales by selected timeRange
+  const filteredSales = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const weekAgo = startOfToday - 6 * 86400000;
+    const monthAgo = startOfToday - 29 * 86400000;
+
+    return allSales.filter((s: any) => {
+      const dt = new Date(s.sale_date || s.created_on || s.created_at).getTime();
+      if (isNaN(dt)) return true;
+      if (timeRange === "today") return dt >= startOfToday;
+      if (timeRange === "week") return dt >= weekAgo;
+      return dt >= monthAgo;
+    });
+  }, [allSales, timeRange]);
+
+  // Compute live metrics from filteredSales
+  const metrics = useMemo(() => {
+    const count = filteredSales.length;
+    const totalRevenue = filteredSales.reduce(
+      (sum: number, s: any) => sum + Number(s.total || s.amount_paid || 0),
+      0
+    );
+    const avgTicket = count > 0 ? totalRevenue / count : 0;
+
+    let mpesaTotal = 0;
+    let cashTotal = 0;
+    let creditTotal = 0;
+    let cardTotal = 0;
+
+    const hourCounts = new Map<number, { count: number; total: number }>();
+    const cashierMap = new Map<string, { name: string; count: number; total: number }>();
+
+    filteredSales.forEach((s: any) => {
+      const amt = Number(s.total || s.amount_paid || 0);
+      const pm = (s.payment_method || "cash").toLowerCase();
+      if (pm.includes("mpesa") || pm.includes("m-pesa")) mpesaTotal += amt;
+      else if (pm.includes("credit") || pm.includes("debt")) creditTotal += amt;
+      else if (pm.includes("card")) cardTotal += amt;
+      else cashTotal += amt;
+
+      const dt = new Date(s.sale_date || s.created_on || s.created_at);
+      if (!isNaN(dt.getTime())) {
+        const hr = dt.getHours();
+        const prev = hourCounts.get(hr) || { count: 0, total: 0 };
+        prev.count += 1;
+        prev.total += amt;
+        hourCounts.set(hr, prev);
+      }
+
+      const cashierName = s.cashier_name || s.staff_name || "Terminal Staff";
+      const prevCashier = cashierMap.get(cashierName) || { name: cashierName, count: 0, total: 0 };
+      prevCashier.count += 1;
+      prevCashier.total += amt;
+      cashierMap.set(cashierName, prevCashier);
+    });
+
+    const mpesaPct = totalRevenue > 0 ? Math.round((mpesaTotal / totalRevenue) * 100) : 0;
+    const cashPct = totalRevenue > 0 ? Math.round((cashTotal / totalRevenue) * 100) : 0;
+    const creditPct = totalRevenue > 0 ? Math.round((creditTotal / totalRevenue) * 100) : 0;
+    const cardPct = totalRevenue > 0 ? Math.max(0, 100 - mpesaPct - cashPct - creditPct) : 0;
+
+    const hourlySeries = Array.from({ length: 15 }, (_, idx) => idx + 7).map((hr) => {
+      const entry = hourCounts.get(hr) || { count: 0, total: 0 };
+      return {
+        hour: `${String(hr).padStart(2, "0")}:00`,
+        volume: entry.count,
+        revenue: entry.total,
+      };
+    });
+
+    const topCashiers = Array.from(cashierMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 4);
+
+    return {
+      count,
+      totalRevenue: totalRevenue || (timeRange === "month" ? Number(stats?.kpis.total_sales || 0) : 0),
+      avgTicket: avgTicket || (timeRange === "month" ? Number(stats?.kpis.avg_sale_value || 0) : 0),
+      mpesaTotal,
+      cashTotal,
+      creditTotal,
+      cardTotal,
+      mpesaPct,
+      cashPct,
+      creditPct,
+      cardPct,
+      hourlySeries,
+      topCashiers,
+    };
+  }, [filteredSales, stats, timeRange]);
 
   const kpis = [
     {
-      label: "Today's Revenue",
-      value: `Ksh ${stats?.kpis.total_sales.toLocaleString() || "0"}`,
-      change: `+${stats?.kpis.sales_growth_pct}%`,
-      isPositive: true,
+      label: "Revenue",
+      value: `KES ${Math.round(metrics.totalRevenue).toLocaleString()}`,
+      badge: `${stats?.kpis.sales_growth_pct || 0}%`,
       icon: DollarSign,
-      desc: "Daily net collection",
+      iconBg: "bg-indigo-50 text-indigo-600 border-indigo-100",
+      badgeBg: "bg-indigo-50 text-indigo-700 border-indigo-200",
     },
     {
-      label: "Sales Velocity",
-      value: `${stats?.recent_sales.length || 0}`,
-      change: "Transactions",
-      isPositive: true,
+      label: "Transactions",
+      value: `${metrics.count}`,
+      badge: timeRange,
       icon: Zap,
-      desc: "Recent sales volume",
+      iconBg: "bg-emerald-50 text-emerald-600 border-emerald-100",
+      badgeBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
     },
     {
-      label: "Avg. Ticket Size",
-      value: `Ksh ${stats?.kpis.avg_sale_value.toLocaleString() || "0"}`,
-      change: "Live",
-      isPositive: true,
+      label: "Avg. Basket",
+      value: `KES ${Math.round(metrics.avgTicket).toLocaleString()}`,
+      badge: "Per receipt",
       icon: ShoppingCart,
-      desc: "Value per customer",
+      iconBg: "bg-sky-50 text-sky-600 border-sky-100",
+      badgeBg: "bg-sky-50 text-sky-700 border-sky-200",
     },
     {
-      label: "Sales Growth",
-      value: `${stats?.kpis.sales_growth_pct}%`,
-      change: "Monthly",
-      isPositive: (stats?.kpis.sales_growth_pct ?? 0) >= 0,
+      label: "M-Pesa",
+      value: `KES ${Math.round(metrics.mpesaTotal).toLocaleString()}`,
+      badge: `${metrics.mpesaPct}%`,
+      icon: Smartphone,
+      iconBg: "bg-emerald-50 text-emerald-600 border-emerald-100",
+      badgeBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    {
+      label: "Cash Drawer",
+      value: `KES ${Math.round(metrics.cashTotal).toLocaleString()}`,
+      badge: `${metrics.cashPct}%`,
+      icon: Banknote,
+      iconBg: "bg-amber-50 text-amber-600 border-amber-100",
+      badgeBg: "bg-amber-50 text-amber-700 border-amber-200",
+    },
+    {
+      label: "Credit / Growth",
+      value: `KES ${Math.round(metrics.creditTotal).toLocaleString()}`,
+      badge: `${metrics.creditPct}% share`,
       icon: TrendingUp,
-      desc: "Performance vs prev.",
+      iconBg: "bg-rose-50 text-rose-600 border-rose-100",
+      badgeBg: "bg-rose-50 text-rose-700 border-rose-200",
     },
   ];
 
   const trendData =
     stats?.trends.daily_sales.map((d) => ({
       name: d.label,
-      revenue: d.total,
+      revenue: Number(d.total) || 0,
     })) || [];
 
   const categoryData = stats?.trends.category_sales || [];
 
   return (
-    <div className="px-6 md:px-10 py-8 max-w-[1600px] mx-auto animate-in fade-in duration-700">
-      {/* Header */}
-      <div className="flex items-end justify-between mb-10 gap-4 flex-wrap">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.3em] text-brass mb-2 font-display font-bold">
-            Analytics Terminal · Sales Intelligence
-          </p>
-          <h1 className="font-display text-3xl md:text-4xl text-foreground">
-            Sales <span className="text-brass">Intelligence</span>
-          </h1>
-          <p className="text-muted-foreground mt-2 italic font-serif">
-            Live sales trajectory and performance metrics
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="px-4 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase tracking-widest flex items-center gap-2">
-            <div className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live Sync Active
+    <div className="p-4 sm:p-6 md:p-8 space-y-5 bg-[#f1f5f9] min-h-screen font-sans">
+      <div className="max-w-7xl mx-auto space-y-5">
+        {/* Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                Sales Intelligence &amp; Performance
+              </h1>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live Telemetry
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Real-time revenue curves, payment channels, peak hours, and cashier performance.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              to="/sales"
+              className="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Sales Ledger</span>
+            </Link>
+            <button
+              onClick={() => {
+                refetchStats();
+                refetchSales();
+              }}
+              className="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              title="Refresh telemetry"
+            >
+              <RefreshCw className="size-3.5" />
+            </button>
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+              {(["today", "week", "month"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTimeRange(t)}
+                  className={cn(
+                    "px-3 py-1 rounded-lg text-xs font-bold capitalize transition-all cursor-pointer",
+                    timeRange === t
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="group relative overflow-hidden rounded-2xl border border-border bg-card p-6 transition-all hover:border-brass/40 hover:shadow-2xl hover:shadow-black/5"
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div className="size-10 rounded-xl bg-brass/5 border border-brass/20 grid place-items-center text-brass group-hover:bg-brass group-hover:text-navy transition-all duration-300">
-                <kpi.icon className="size-5" />
-              </div>
+        {/* 6 Compact KPI Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          {kpis.map((kpi) => {
+            const Icon = kpi.icon;
+            return (
               <div
-                className={cn(
-                  "px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest",
-                  kpi.isPositive
-                    ? "bg-emerald-500/10 text-emerald-500"
-                    : "bg-rose-500/10 text-rose-500",
-                )}
+                key={kpi.label}
+                className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between gap-2"
               >
-                {kpi.change}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className={cn("size-7 rounded-xl border flex items-center justify-center shrink-0", kpi.iconBg)}>
+                    <Icon className="size-3.5" />
+                  </div>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider border truncate",
+                      kpi.badgeBg
+                    )}
+                  >
+                    {kpi.badge}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    {kpi.label}
+                  </span>
+                  <div className="text-base font-black text-slate-900 tabular-nums tracking-tight truncate mt-0.5">
+                    {kpi.value}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground mb-1">
-              {kpi.label}
-            </div>
-            <div className="font-display text-2xl text-foreground tabular-nums tracking-tight mb-1">
-              {kpi.value}
-            </div>
-            <div className="text-[10px] text-muted-foreground italic font-serif">{kpi.desc}</div>
-          </div>
-        ))}
-      </div>
+            );
+          })}
+        </div>
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-10">
-        {/* Main Sales Trend */}
-        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-8 relative overflow-hidden group">
-          <div className="flex items-center justify-between mb-8">
+        {/* Charts Row 1: Revenue Curve & Category Breakdown */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Main Revenue Trajectory */}
+          <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Activity className="size-4 text-indigo-600" />
+                  Revenue Performance Curve
+                </h3>
+                <p className="text-xs text-slate-400 font-medium mt-0.5">
+                  Gross sales volume and revenue trajectory over the last 30 days
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-xl">
+                Daily Aggregates
+              </span>
+            </div>
+
+            <div className="h-[290px] w-full">
+              {statsLoading ? (
+                <div className="w-full h-full flex items-center justify-center animate-pulse bg-slate-50 rounded-2xl">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
+                </div>
+              ) : trendData.length === 0 ? (
+                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs">
+                  <Activity className="size-8 opacity-20 mb-2" />
+                  <span>No daily trajectory data yet</span>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: "#64748b", fontWeight: 600 }}
+                      dy={8}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: "#64748b", fontWeight: 600 }}
+                      tickFormatter={(val) => (val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val)}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        border: "none",
+                        borderRadius: "14px",
+                        color: "#fff",
+                        fontSize: "12px",
+                        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
+                      }}
+                      formatter={(val: any) => [`KES ${Number(val).toLocaleString()}`, "Revenue"]}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="#4f46e5"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#salesGradient)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+
+          {/* Category Share Donut */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
             <div>
-              <h3 className="font-display text-lg text-foreground flex items-center gap-2">
-                <Activity className="size-5 text-brass" />
-                Revenue Performance
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <PieIcon className="size-4 text-emerald-600" />
+                Category Mix
               </h3>
-              <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium italic font-serif">
-                Gross sales trajectory over time
+              <p className="text-xs text-slate-400 font-medium mt-0.5">
+                Product category revenue contribution
               </p>
             </div>
-            <div className="flex gap-4">
-              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                <div className="size-2 rounded-full bg-brass" />
-                Net Sales
+
+            <div className="h-[260px] w-full my-auto">
+              {statsLoading ? (
+                <div className="w-full h-full flex items-center justify-center animate-pulse bg-slate-50 rounded-2xl" />
+              ) : categoryData.length === 0 ? (
+                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs">
+                  <PieIcon className="size-8 opacity-20 mb-2" />
+                  <span>No category distribution data</span>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={categoryData}
+                      innerRadius={65}
+                      outerRadius={88}
+                      paddingAngle={5}
+                      dataKey="value"
+                      nameKey="name"
+                    >
+                      {categoryData.map((_, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={MODERN_COLORS[index % MODERN_COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        border: "none",
+                        borderRadius: "12px",
+                        color: "#fff",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: any) => [`KES ${Number(val).toLocaleString()}`, "Share"]}
+                    />
+                    <Legend
+                      verticalAlign="bottom"
+                      iconType="circle"
+                      formatter={(val) => <span className="text-xs font-semibold text-slate-600">{val}</span>}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Charts Row 2: Live Payment Channels & Peak Trading Hours */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Live Payment Channels Horizontal Bars */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <CreditCard className="size-4 text-indigo-600" />
+                  Payment Channels Distribution
+                </h3>
+                <p className="text-xs text-slate-400 font-medium mt-0.5">
+                  Live split across M-Pesa, Cash Drawer, Card, and Credit
+                </p>
               </div>
+              <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-xl capitalize">
+                {timeRange}
+              </span>
+            </div>
+
+            <div className="space-y-4">
+              {[
+                {
+                  label: "M-Pesa Mobile Money (C2B / STK)",
+                  icon: Smartphone,
+                  iconColor: "text-emerald-600",
+                  barColor: "bg-emerald-500",
+                  pct: metrics.mpesaPct,
+                  amount: metrics.mpesaTotal,
+                },
+                {
+                  label: "Physical Cash Drawer",
+                  icon: Banknote,
+                  iconColor: "text-slate-600",
+                  barColor: "bg-slate-800",
+                  pct: metrics.cashPct,
+                  amount: metrics.cashTotal,
+                },
+                {
+                  label: "Card / POS Terminal",
+                  icon: CreditCard,
+                  iconColor: "text-indigo-600",
+                  barColor: "bg-indigo-500",
+                  pct: metrics.cardPct,
+                  amount: metrics.cardTotal,
+                },
+                {
+                  label: "Customer Debt / Credit Ledger",
+                  icon: CreditCard,
+                  iconColor: "text-rose-600",
+                  barColor: "bg-rose-500",
+                  pct: metrics.creditPct,
+                  amount: metrics.creditTotal,
+                },
+              ].map((ch) => {
+                const ChIcon = ch.icon;
+                return (
+                  <div key={ch.label}>
+                    <div className="flex justify-between items-center text-xs font-bold text-slate-700 mb-1.5">
+                      <span className="flex items-center gap-1.5">
+                        <ChIcon className={cn("size-3.5", ch.iconColor)} />
+                        {ch.label}
+                      </span>
+                      <span className="tabular-nums text-slate-900">
+                        KES {Math.round(ch.amount).toLocaleString()}{" "}
+                        <span className="text-slate-400 font-semibold">({ch.pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={cn("h-full rounded-full transition-all duration-700", ch.barColor)}
+                        style={{ width: `${ch.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="h-[400px] w-full">
-            {statsLoading ? (
-              <div className="w-full h-full flex items-center justify-center animate-pulse bg-muted/20 rounded-xl" />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trendData}>
-                  <defs>
-                    <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#D4AF37" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#D4AF37" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="rgba(212, 175, 55, 0.1)"
-                  />
-                  <XAxis
-                    dataKey="name"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: "#888" }}
-                    dy={10}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: "#888" }}
-                    tickFormatter={(val) =>
-                      `Ksh ${val >= 1000 ? (val / 1000).toFixed(0) + "k" : val}`
-                    }
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1A2B3C",
-                      border: "1px solid rgba(212, 175, 55, 0.2)",
-                      borderRadius: "12px",
-                      color: "#fff",
-                      fontSize: "12px",
-                    }}
-                    itemStyle={{ color: "#D4AF37" }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke="#D4AF37"
-                    strokeWidth={3}
-                    fillOpacity={1}
-                    fill="url(#colorSales)"
-                    animationDuration={2000}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+          {/* Live Peak Hours Trading */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Clock className="size-4 text-amber-600" />
+                  Peak Trading Hours
+                </h3>
+                <p className="text-xs text-slate-400 font-medium mt-0.5">
+                  Actual transaction volume by hour of day
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-xl">
+                {metrics.count} receipts
+              </span>
+            </div>
 
-        {/* Category Share */}
-        <div className="rounded-2xl border border-border bg-card p-8 group">
-          <div className="mb-8">
-            <h3 className="font-display text-lg text-foreground flex items-center gap-2">
-              <PieIcon className="size-5 text-brass" />
-              Category Mix
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium italic font-serif">
-              Product category revenue share
-            </p>
-          </div>
-
-          <div className="h-[400px] w-full">
-            {statsLoading ? (
-              <div className="w-full h-full flex items-center justify-center animate-pulse bg-muted/20 rounded-xl" />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={categoryData}
-                    innerRadius={80}
-                    outerRadius={110}
-                    paddingAngle={8}
-                    dataKey="value"
-                    nameKey="name"
-                    animationDuration={1500}
+            <div className="h-[220px] w-full">
+              {salesLoading ? (
+                <div className="w-full h-full flex items-center justify-center animate-pulse bg-slate-50 rounded-2xl" />
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={metrics.hourlySeries}
+                    margin={{ top: 10, right: 10, left: -25, bottom: 0 }}
                   >
-                    {categoryData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1A2B3C",
-                      border: "1px solid rgba(212, 175, 55, 0.2)",
-                      borderRadius: "12px",
-                      color: "#fff",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend
-                    verticalAlign="bottom"
-                    align="center"
-                    iconType="circle"
-                    formatter={(value) => (
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                        {value}
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="hour"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#64748b", fontWeight: 600 }}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      allowDecimals={false}
+                      tick={{ fontSize: 10, fill: "#64748b", fontWeight: 600 }}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "rgba(79, 70, 229, 0.05)" }}
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        border: "none",
+                        borderRadius: "12px",
+                        color: "#fff",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: any) => [`${val} transactions`, "Volume"]}
+                    />
+                    <Bar dataKey="volume" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Row 3: Recent Receipts & Top Staff */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Recent Sales Stream */}
+          <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xs">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt className="size-4 text-indigo-600" />
+                <h3 className="font-bold text-sm text-slate-900">Recent Receipts ({timeRange})</h3>
+              </div>
+              <Link
+                to="/sales"
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+              >
+                <span>Full Sales Ledger</span>
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="py-2.5 px-6">Receipt #</th>
+                    <th className="py-2.5 px-4">Method</th>
+                    <th className="py-2.5 px-4">Time</th>
+                    <th className="py-2.5 px-6 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredSales.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-10 text-center text-slate-400">
+                        No sales recorded for this period.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredSales.slice(0, 5).map((sale: any) => (
+                      <tr key={sale.id} className="hover:bg-slate-50/60 transition-colors">
+                        <td className="py-3 px-6 font-bold text-slate-900 font-mono">
+                          {sale.sale_number || `S-${sale.id}`}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
+                            {sale.payment_method || "cash"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">
+                          {new Date(sale.sale_date || sale.created_on).toLocaleString("en-GB", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td className="py-3 px-6 text-right font-black text-slate-900 tabular-nums">
+                          KES {Number(sale.total || sale.amount_paid || 0).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Top Performing Cashiers */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Users className="size-4 text-indigo-600" />
+                  Cashier Performance
+                </h3>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  Volume by terminal operator
+                </p>
+              </div>
+            </div>
+
+            {metrics.topCashiers.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No cashier activity in this period.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {metrics.topCashiers.map((c, idx) => (
+                  <div
+                    key={c.name}
+                    className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="size-7 rounded-xl bg-indigo-100 text-indigo-700 text-[11px] font-black flex items-center justify-center shrink-0">
+                        #{idx + 1}
                       </span>
-                    )}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{c.name}</p>
+                        <p className="text-[10px] text-slate-400 font-semibold">
+                          {c.count} transactions
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-black text-slate-900 tabular-nums shrink-0">
+                      KES {Math.round(c.total).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Payment Methods */}
-        <div className="rounded-2xl border border-border bg-card p-8">
-          <div className="mb-8">
-            <h3 className="font-display text-lg text-foreground flex items-center gap-2">
-              <CreditCard className="size-5 text-brass" />
-              Payment Channels
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium italic font-serif">
-              Revenue distribution by payment method
-            </p>
-          </div>
-
-          <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                layout="vertical"
-                data={[
-                  { name: "M-Pesa", value: 65, color: "#4A5D23" },
-                  { name: "Cash", value: 25, color: "#D4AF37" },
-                  { name: "Card", value: 10, color: "#1A2B3C" },
-                ]}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  horizontal={false}
-                  stroke="rgba(212, 175, 55, 0.05)"
-                />
-                <XAxis type="number" hide />
-                <YAxis
-                  dataKey="name"
-                  type="category"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 10, fill: "#888", fontWeight: "bold" }}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(212, 175, 55, 0.05)" }}
-                  contentStyle={{ backgroundColor: "#1A2B3C", border: "none", borderRadius: "8px" }}
-                />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={30}>
-                  {[0, 1, 2].map((i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Peak Performance Hours */}
-        <div className="rounded-2xl border border-border bg-card p-8">
-          <div className="mb-8">
-            <h3 className="font-display text-lg text-foreground flex items-center gap-2">
-              <Clock className="size-5 text-brass" />
-              Peak Traffic Hours
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 uppercase tracking-widest font-medium italic font-serif">
-              Busiest periods throughout the operational day
-            </p>
-          </div>
-
-          <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={[
-                  { h: "08:00", v: 12 },
-                  { h: "10:00", v: 45 },
-                  { h: "12:00", v: 88 },
-                  { h: "14:00", v: 76 },
-                  { h: "16:00", v: 54 },
-                  { h: "18:00", v: 92 },
-                  { h: "20:00", v: 65 },
-                  { h: "22:00", v: 22 },
-                ]}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="rgba(212, 175, 55, 0.05)"
-                />
-                <XAxis
-                  dataKey="h"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 10, fill: "#888" }}
-                />
-                <YAxis hide />
-                <Tooltip
-                  cursor={{ fill: "rgba(212, 175, 55, 0.05)" }}
-                  contentStyle={{ backgroundColor: "#1A2B3C", border: "none", borderRadius: "8px" }}
-                />
-                <Bar dataKey="v" fill="#D4AF37" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
           </div>
         </div>
       </div>

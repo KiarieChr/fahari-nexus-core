@@ -17,6 +17,22 @@ import {
   ClipboardList,
   Users,
   Coins,
+  Package,
+  AlertCircle,
+  X,
+  Phone,
+  Smartphone,
+  Printer,
+  Receipt,
+  RotateCcw,
+  DollarSign,
+  Check,
+  Layers,
+  Tag,
+  CreditCard,
+  UserCheck,
+  RefreshCw,
+  Clock,
 } from "lucide-react";
 import {
   useProducts,
@@ -30,44 +46,133 @@ import {
   useInventorySettings,
   useMpesaStkPush,
   useMpesaTransactions,
+  useLinkMpesaTransaction,
   useUserProfile,
   useBranches,
   useLogActivity,
 } from "@/lib/api-hooks";
-import { Phone, Smartphone, Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePrint } from "@/hooks/usePrint";
-import { KOTTemplate } from "@/components/pos/KOTTemplate";
 import { BillTemplate } from "@/components/pos/BillTemplate";
-import { useEtimsConfig } from "@/lib/api-hooks";
+import { KOTTemplate } from "@/components/pos/KOTTemplate";
 import { PinPad } from "@/components/pos/PinPad";
+import { useOfflineSync } from "@/hooks/useOfflineSync";
+import { queueOfflineSale } from "@/lib/offline-pos-store";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import { NetworkStatusPill } from "@/components/pos/NetworkStatusPill";
+import { PwaInstallBanner } from "@/components/pwa/PwaInstallBanner";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/pos")({
   head: () => ({
     meta: [
-      { title: "POS Terminal — Fahari Nexus" },
-      {
-        name: "description",
-        content: "High-velocity multi-section terminal for Restaurant, Bar, and Retail.",
-      },
+      { title: "Point of Sale (POS) — Fahari Nexus" },
+      { name: "description", content: "Fast omnichannel billing, barcode scanning, and multi-channel checkout." },
     ],
   }),
   component: PosPage,
 });
 
+type PosSection = "general" | "restaurant" | "bar";
+
 interface CartItem extends Product {
   quantity: number;
 }
 
-type PosSection = "general" | "restaurant" | "bar";
+const sectionConfig: Record<
+  PosSection,
+  { label: string; icon: React.ComponentType<{ className?: string }>; color: string; badgeBg: string; text: string }
+> = {
+  general: { label: "Retail Shop", icon: Store, color: "bg-indigo-600", badgeBg: "bg-indigo-50 border-indigo-200 text-indigo-700", text: "text-indigo-600" },
+  restaurant: { label: "Restaurant", icon: Utensils, color: "bg-amber-600", badgeBg: "bg-amber-50 border-amber-200 text-amber-700", text: "text-amber-600" },
+  bar: { label: "Bar & Lounge", icon: Wine, color: "bg-purple-600", badgeBg: "bg-purple-50 border-purple-200 text-purple-700", text: "text-purple-600" },
+};
+
+function ProductImage({
+  src,
+  alt,
+  categoryType,
+  className,
+  compact = false,
+}: {
+  src?: string | null;
+  alt: string;
+  categoryType?: string;
+  className?: string;
+  compact?: boolean;
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  const normalizedSrc = useMemo(() => {
+    if (!src) return null;
+    const trimmed = String(src).trim();
+    if (!trimmed || trimmed === "null" || trimmed === "undefined" || trimmed === "none") return null;
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("data:")) {
+      return trimmed;
+    }
+    const apiBase = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+    const base = apiBase.endsWith("/") ? apiBase.slice(0, -1) : apiBase;
+    const path = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    return `${base}${path.startsWith("/media/") ? path : `/media${path}`}`;
+  }, [src]);
+
+  if (!normalizedSrc || hasError) {
+    if (compact) {
+      return (
+        <div className={cn("size-full flex flex-col items-center justify-center bg-slate-100/80 border border-slate-200/80 rounded-xl text-slate-400 p-1 text-center select-none", className)}>
+          {categoryType === "restaurant" ? (
+            <Utensils className="size-4 text-amber-500" />
+          ) : categoryType === "bar" ? (
+            <Wine className="size-4 text-purple-500" />
+          ) : (
+            <Package className="size-4 text-indigo-500" />
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className={cn("size-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100/90 border border-dashed border-slate-200/90 rounded-xl p-2 text-center select-none group-hover:border-indigo-300 transition-colors", className)}>
+        <div className="size-8 rounded-xl bg-white shadow-2xs flex items-center justify-center mb-1 text-slate-400 border border-slate-200/60">
+          {categoryType === "restaurant" ? (
+            <Utensils className="size-4 text-amber-500" />
+          ) : categoryType === "bar" ? (
+            <Wine className="size-4 text-purple-500" />
+          ) : (
+            <Package className="size-4 text-indigo-500" />
+          )}
+        </div>
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider leading-tight">
+          Image Not Set
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={normalizedSrc}
+      alt=""
+      aria-label={alt}
+      onError={() => setHasError(true)}
+      className={cn("size-full object-cover", className)}
+    />
+  );
+}
 
 function PosPage() {
-  const { data: company, isLoading: loadingCompany } = useCompany();
+  const { data: company } = useCompany();
   const { data: profile } = useUserProfile();
-  
-  // Persistent Terminal ID (Unique to this browser/device)
-  const [terminalId, setTerminalId] = useState<string>("");
+  const { data: invSettings } = useInventorySettings();
+  const { data: categoriesData } = useCategories();
+  const { data: tablesData } = useTables();
+  const { data: customersData } = useCustomers();
 
+  const [terminalId, setTerminalId] = useState<string>("");
   useEffect(() => {
     let id = localStorage.getItem("fahari-terminal-id");
     if (!id) {
@@ -77,28 +182,23 @@ function PosPage() {
     setTerminalId(id);
   }, []);
 
-  const kotRef = useRef<HTMLDivElement>(null);
-  const billRef = useRef<HTMLDivElement>(null);
-  const { printElement } = usePrint();
-  
-  // Read section from URL param (?section=bar / ?section=restaurant)
-  const initialSection = (typeof window !== "undefined"
-    ? new URLSearchParams(window.location.search).get("section") as PosSection | null
-    : null) ?? "general";
-  
-  const [activeSection, setActiveSection] = useState<PosSection>(initialSection);
+  const [activeSection, setActiveSection] = useState<PosSection>("general");
   const [searchQuery, setSearchQuery] = useState("");
-  const { mutate: logActivity } = useLogActivity();
-  
-  // Persistent Cart state (saved in localStorage)
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [isBarcodeFocused, setIsBarcodeFocused] = useState(false);
+  const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [selectedTableNumber, setSelectedTableNumber] = useState<string>("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+
   const [cart, setCart] = useState<CartItem[]>(() => {
     if (typeof window !== "undefined") {
-      const savedCart = localStorage.getItem("fahari-pos-cart");
-      if (savedCart) {
+      const saved = localStorage.getItem("fahari-pos-cart");
+      if (saved) {
         try {
-          return JSON.parse(savedCart);
+          return JSON.parse(saved);
         } catch (e) {
-          console.error("Failed to parse saved cart", e);
+          console.error("Failed to parse cart", e);
         }
       }
     }
@@ -111,553 +211,619 @@ function PosPage() {
     }
   }, [cart]);
 
-  const [tableNumber, setTableNumber] = useState("");
-  const [orderType, setOrderType] = useState("dine_in");
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [isError, setIsError] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
-  
-  // Single Cart Item deletion lock
-  const [showDeletePinPad, setShowDeletePinPad] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<number | null>(null);
-  
-  // New CRM State
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState("cash");
-  const [loyaltyPointsToRedeem, setLoyaltyPointsToRedeem] = useState(0);
-  const [amountPaid, setAmountPaid] = useState<string>("");
-  const [mpesaPhone, setMpesaPhone] = useState("");
-  const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
-  const [isMpesaWaiting, setIsMpesaWaiting] = useState(false);
+  const { data: productsData, isLoading: loadingProducts } = useProducts({ is_pos: true });
+  const allProducts = useMemo(() => productsData?.results || [], [productsData]);
 
-  const [showClearCartPinPad, setShowClearCartPinPad] = useState(false);
-  const [showCashCheckoutModal, setShowCashCheckoutModal] = useState(false);
-  const [showMpesaCheckoutModal, setShowMpesaCheckoutModal] = useState(false);
-  const [mpesaActiveTab, setMpesaActiveTab] = useState<"stk" | "verify">("stk");
-  const [amountPaidInput, setAmountPaidInput] = useState("");
-  const [customerPhoneInput, setCustomerPhoneInput] = useState("");
-  const [lastCheckoutResult, setLastCheckoutResult] = useState<{
-    amountPaid: number;
-    changeGiven: number;
-    customerName?: string;
-    mpesaCode?: string;
-  } | null>(null);
+  // Section & Category Filter
+  const filteredProducts = useMemo(() => {
+    return allProducts.filter((p) => {
+      // 1. Section match
+      if (activeSection === "restaurant") {
+        if (p.product_type !== "menu_item" && p.category_type !== "restaurant") return false;
+      } else if (activeSection === "bar") {
+        const catName = (p.category_name || "").toLowerCase();
+        const isBar = p.category_type === "bar" || catName.includes("bar") || catName.includes("beer") || catName.includes("wine") || catName.includes("whiskey");
+        if (!isBar) return false;
+      }
 
-  // Auto-print receipt toggle (persisted)
-  const [autoPrintReceipt, setAutoPrintReceipt] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("fahari-auto-print");
-      return stored === null ? true : stored === "true";
+      // 2. Category pill match
+      if (selectedCategoryId !== "all" && String((p as any).category || p.category_name) !== String(selectedCategoryId)) {
+        return false;
+      }
+
+      // 3. Search query match
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const nameMatch = p.name.toLowerCase().includes(q);
+        const skuMatch = p.sku?.toLowerCase().includes(q);
+        const barcodeMatch = (p as any).barcode?.toLowerCase().includes(q);
+        if (!nameMatch && !skuMatch && !barcodeMatch) return false;
+      }
+
+      return true;
+    });
+  }, [allProducts, activeSection, selectedCategoryId, searchQuery]);
+
+  const isProductOutOfStock = (product: Product) => {
+    if (invSettings?.allow_negative_inventory) return false;
+    if (product.product_type === "service") return false;
+    if (product.product_type === "menu_item") {
+      return (product.portions_available ?? 0) <= 0;
     }
-    return true;
-  });
-
-  const toggleAutoPrint = (val: boolean) => {
-    setAutoPrintReceipt(val);
-    localStorage.setItem("fahari-auto-print", String(val));
+    return (product.stock_quantity ?? 0) <= 0;
   };
 
-  const { data, isLoading } = useProducts({ is_pos: true });
-  const { data: catData } = useCategories();
-  
-  const products = useMemo(() => {
-    if (!data) return [];
-    if (Array.isArray(data)) return data;
-    return data.results || [];
-  }, [data]);
-
-  const categories = useMemo(() => {
-    if (!catData) return [];
-    if (Array.isArray(catData)) return catData;
-    return catData.results || [];
-  }, [catData]);
-
-  const createSale = useCreateSale();
-  const createKDSOrder = useCreateKDSOrder();
-  const { data: tableData } = useTables();
-  const tables = tableData?.results || [];
-
-  const { data: customerData } = useCustomers();
-  const customers = customerData?.results || [];
-  
-  const { data: invSettings } = useInventorySettings();
-  const { data: etimsData } = useEtimsConfig();
-  const activeEtims = etimsData?.find(e => e.is_active);
-  const { data: branchData } = useBranches();
-  const branches = useMemo(() => {
-    if (!branchData) return [];
-    if (Array.isArray(branchData)) return branchData;
-    return (branchData as any).results || [];
-  }, [branchData]);
-
-  const activeBranchCode = useMemo(() => {
-    if ((activeEtims as any)?.branch_code) return (activeEtims as any).branch_code;
-    const main = branches.find((b: any) => b.is_main_branch);
-    return main?.branch_code || branches[0]?.branch_code || "05";
-  }, [branches, activeEtims]);
-
-  const selectedCustomer = useMemo(() => {
-    const customer = customers.find(c => c.id === selectedCustomerId);
-    if (customer?.phone && !mpesaPhone) {
-      setMpesaPhone(customer.phone);
-    }
-    return customer;
-  }, [customers, selectedCustomerId, mpesaPhone]);
-
-  const matchedCustomer = useMemo(() => {
-    if (!customerPhoneInput) return null;
-    const cleanPhoneInput = customerPhoneInput.replace(/\D/g, "");
-    if (cleanPhoneInput.length < 5) return null;
-    return customers.find((c) => {
-      const cleanCustPhone = (c.phone || "").replace(/\D/g, "");
-      return cleanCustPhone.includes(cleanPhoneInput);
+  const hasPortionShortage = useMemo(() => {
+    return cart.some((item) => {
+      if (item.product_type === "service") return false;
+      if (invSettings?.allow_negative_inventory) return false;
+      if (item.product_type === "menu_item") {
+        return (item.portions_available ?? 0) < item.quantity;
+      }
+      return (item.stock_quantity ?? 0) < item.quantity;
     });
-  }, [customers, customerPhoneInput]);
-
-  // Determine available sections
-  const availableSections = useMemo(() => {
-    const sections: PosSection[] = [];
-    if (company?.enable_retail_mode || company?.enable_wholesale_mode) {
-      sections.push("general");
-    }
-    if (company?.enable_restaurant_mode) {
-      sections.push("restaurant");
-    }
-    if (company?.enable_bar_mode) {
-      sections.push("bar");
-    }
-    // Fallback if none are enabled to prevent rendering issues
-    if (sections.length === 0) {
-      sections.push("general");
-    }
-    return sections;
-  }, [company]);
-
-  // Reset section if disabled
-  useEffect(() => {
-    if (!availableSections.includes(activeSection)) {
-      setActiveSection("general");
-    }
-  }, [availableSections, activeSection]);
-
-  const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      // Filter out items with no stock (but keep if stock_quantity is undefined/null — show all)
-      const stock = p.product_type === 'menu_item' ? Number(p.portions_available ?? 0) : Number(p.stock_quantity ?? 0);
-      const isService = p.product_type === 'service';
-      const isMenuItem = p.product_type === 'menu_item';
-      const allowNegative = invSettings?.allow_negative_inventory;
-
-      if (stock <= 0 && !isService && !isMenuItem && !allowNegative) return false;
-
-      const matchesSearch =
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (p.sku || "").toLowerCase().includes(searchQuery.toLowerCase());
-
-      // Products with null category_type default to 'general'
-      const categoryType = (p.category_type as string | null) || "general";
-      const matchesSection = categoryType === activeSection;
-
-      // Filter by category tab
-      const matchesCategory = activeCategory === "all" || p.category_name === activeCategory;
-
-      return matchesSearch && matchesSection && matchesCategory;
-    });
-  }, [products, searchQuery, activeSection, activeCategory]);
+  }, [cart, invSettings]);
 
   const addToCart = (product: Product) => {
+    if (isProductOutOfStock(product)) {
+      setCheckoutError(
+        `Cannot add ${product.name}: Insufficient stock/portions (${
+          product.product_type === "menu_item"
+            ? `${product.portions_available ?? 0} portions`
+            : `${product.stock_quantity ?? 0} units`
+        } available).`
+      );
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
+      const existing = prev.find((i) => i.id === product.id);
       if (existing) {
-        return prev.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
-        );
+        const maxAvail =
+          product.product_type === "menu_item"
+            ? (product.portions_available ?? Infinity)
+            : (product.stock_quantity ?? Infinity);
+        if (!invSettings?.allow_negative_inventory && existing.quantity >= maxAvail) {
+          setCheckoutError(`Cannot add more ${product.name}: Only ${maxAvail} available.`);
+          return prev;
+        }
+        return prev.map((i) => (i.id === product.id ? { ...i, quantity: i.quantity + 1 } : i));
       }
       return [...prev, { ...product, quantity: 1 }];
     });
   };
 
-  const removeFromCart = (id: number) => {
-    const item = cart.find(i => i.id === id);
-    if (item) {
-      logActivity({
-        action: 'cart_item_removed',
-        details: `Removed item ${item.name} from cart`,
-        metadata: { item_id: item.id, item_name: item.name, price: item.selling_price }
-      });
-    }
-    setCart((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const handleDeleteCartItem = (itemId: number) => {
-    if (company?.require_manager_to_clear_cart) {
-      setItemToDelete(itemId);
-      setShowDeletePinPad(true);
-    } else {
-      removeFromCart(itemId);
-    }
-  };
-
-  const updateQuantity = (id: number, delta: number) => {
-    const item = cart.find(i => i.id === id);
-    if (item) {
-      logActivity({
-        action: 'cart_item_quantity_updated',
-        details: `Updated quantity of ${item.name} by ${delta}`,
-        metadata: { item_id: item.id, item_name: item.name, delta }
-      });
-    }
+  const updateQuantity = (productId: number, delta: number) => {
     setCart((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const newQty = Math.max(1, item.quantity + delta);
-          return { ...item, quantity: newQty };
-        }
-        return item;
-      }),
+      prev
+        .map((item) => {
+          if (item.id === productId) {
+            const nextQty = item.quantity + delta;
+            return nextQty > 0 ? { ...item, quantity: nextQty } : null;
+          }
+          return item;
+        })
+        .filter(Boolean) as CartItem[]
     );
   };
 
-  const subtotal = cart.reduce((acc, item) => acc + item.selling_price * item.quantity, 0);
-  const isTaxInclusive = company?.tax_inclusive_pricing ?? true;
-  const tax = isTaxInclusive
-    ? (subtotal * 16) / 116
-    : subtotal * 0.16;
-  
-  const loyaltyDiscount = useMemo(() => {
-    if (!invSettings?.enable_loyalty_program || !loyaltyPointsToRedeem) return 0;
-    return loyaltyPointsToRedeem * (invSettings.loyalty_point_value || 1);
-  }, [invSettings, loyaltyPointsToRedeem]);
+  const removeFromCart = (productId: number) => {
+    setCart((prev) => prev.filter((i) => i.id !== productId));
+  };
 
-  const total = Math.max(0, isTaxInclusive ? subtotal - loyaltyDiscount : subtotal + tax - loyaltyDiscount);
-
-  // Sync amount paid for non-credit sales
-  useEffect(() => {
-    if (paymentMethod !== 'credit') {
-      setAmountPaid(total.toString());
-    }
-  }, [total, paymentMethod]);
-
-  const stkPush = useMpesaStkPush();
-  const mpesaParams = useMemo(() => {
-    if (checkoutRequestId) {
-      return { checkout_request_id: checkoutRequestId };
-    }
-    if (mpesaActiveTab === "verify") {
-      return { amount: total, recent: true };
-    }
-    return undefined;
-  }, [checkoutRequestId, mpesaActiveTab, total]);
-
-  const { data: mpesaTxData, refetch: refetchMpesaTxs, isFetching: isFetchingMpesaTxs } = useMpesaTransactions(mpesaParams);
-
-  // Auto-complete sale when M-Pesa succeeds
-  useEffect(() => {
-    const tx = mpesaTxData?.results?.[0];
-    if (tx?.status === 'SUCCESS' && isMpesaWaiting) {
-      setIsMpesaWaiting(false);
-      setCheckoutRequestId(null);
-      handleManualMpesaLink(tx);
-    } else if (tx?.status === 'FAILED' && isMpesaWaiting) {
-      setIsMpesaWaiting(false);
-      setCheckoutRequestId(null);
-      setIsError("M-Pesa payment failed or was cancelled.");
-    }
-  }, [mpesaTxData, isMpesaWaiting]);
-
-  const handleClearCartClick = () => {
+  const [showClearCartPinPad, setShowClearCartPinPad] = useState(false);
+  const handleClearCart = () => {
+    if (cart.length === 0) return;
     if (company?.require_manager_to_clear_cart) {
       setShowClearCartPinPad(true);
     } else {
-      executeClearCart();
+      setCart([]);
     }
   };
 
-  const executeClearCart = (pinOverridden = false) => {
-    if (cart.length > 0) {
-      logActivity({
-        action: 'cart_cleared',
-        details: `Shopping cart cleared with ${cart.length} items.`,
-        metadata: { items_count: cart.length, subtotal, pin_overridden: pinOverridden }
-      });
+  const subtotal = useMemo(() => cart.reduce((sum, i) => sum + i.selling_price * i.quantity, 0), [cart]);
+  const tax = useMemo(() => (company?.tax_rate ? subtotal * (company.tax_rate / 100) : 0), [subtotal, company]);
+  const total = subtotal + tax;
+
+  // Modals & State
+  const [showCashCheckoutModal, setShowCashCheckoutModal] = useState(false);
+  const [showMpesaModal, setShowMpesaModal] = useState(false);
+  const [mpesaPhone, setMpesaPhone] = useState("");
+  const [mpesaTab, setMpesaTab] = useState<"stk" | "received">("stk");
+  const [mpesaSearch, setMpesaSearch] = useState("");
+  const [activeCheckoutReqId, setActiveCheckoutReqId] = useState<string | null>(null);
+  const [linkingTxId, setLinkingTxId] = useState<number | null>(null);
+  const [cashTendered, setCashTendered] = useState<number>(0);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleBarcodeScan = (rawCode: string) => {
+    const code = rawCode.trim().toLowerCase();
+    if (!code) return;
+
+    const match = allProducts.find((p: any) => {
+      const pBarcode = (p.barcode || "").trim().toLowerCase();
+      const pSku = (p.sku || "").trim().toLowerCase();
+      return (pBarcode && pBarcode === code) || (pSku && pSku === code);
+    });
+
+    if (match) {
+      addToCart(match);
+      toast.success(`Scanned: ${match.name}`, { duration: 1500 });
+      setBarcodeInput("");
+    } else {
+      toast.error(`No product found for barcode/SKU "${rawCode.trim()}"`);
+      setBarcodeInput("");
     }
-    setCart([]);
-    setSelectedCustomerId(null);
-    setLoyaltyPointsToRedeem(0);
-    setAmountPaid("");
-    setMpesaPhone("");
-    setTableNumber("");
-    setPaymentMethod("cash");
-    setShowClearCartPinPad(false);
+    barcodeInputRef.current?.focus();
   };
 
-  const handleStkPush = async () => {
-    try {
-      if (!mpesaPhone) {
-        setIsError("Please enter an M-Pesa phone number");
+  // Keep barcode scanner focused in Retail mode whenever no modal or other input is active
+  useEffect(() => {
+    if (activeSection !== "general") return;
+    if (showCashCheckoutModal || showMpesaModal || showClearCartPinPad) return;
+
+    const timer = setTimeout(() => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
+        barcodeInputRef.current?.focus();
+      }
+    }, 60);
+
+    return () => clearTimeout(timer);
+  }, [activeSection, showCashCheckoutModal, showMpesaModal, showClearCartPinPad, cart]);
+
+  useEffect(() => {
+    if (activeSection !== "general") return;
+
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (showCashCheckoutModal || showMpesaModal || showClearCartPinPad) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.closest("select, input, textarea")) {
         return;
       }
-      let formattedPhone = mpesaPhone.trim().replace(/\s+/g, "");
-      if (formattedPhone.startsWith("0")) {
-        formattedPhone = "254" + formattedPhone.slice(1);
-      } else if (formattedPhone.startsWith("+")) {
-        formattedPhone = formattedPhone.slice(1);
-      }
-      const response = await stkPush.mutateAsync({
-        phone: formattedPhone,
-        amount: total,
+      setTimeout(() => {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
+          barcodeInputRef.current?.focus();
+        }
+      }, 40);
+    };
+
+    document.addEventListener("click", handleDocumentClick);
+    return () => document.removeEventListener("click", handleDocumentClick);
+  }, [activeSection, showCashCheckoutModal, showMpesaModal, showClearCartPinPad]);
+
+  const { mutateAsync: createSale } = useCreateSale();
+  const { mutateAsync: createKDSOrder } = useCreateKDSOrder();
+  const { mutateAsync: triggerStkPush } = useMpesaStkPush();
+  const { mutateAsync: linkMpesaTransaction } = useLinkMpesaTransaction();
+
+  const {
+    data: completedMpesaData,
+    isLoading: loadingMpesaTx,
+    isFetching: fetchingMpesaTx,
+    refetch: refetchMpesaTx,
+  } = useMpesaTransactions({
+    status: "SUCCESS",
+    unlinked: true,
+    search: mpesaSearch.trim() || undefined,
+    enabled: showMpesaModal && mpesaTab === "received",
+  });
+
+  const { data: stkPollData } = useMpesaTransactions({
+    checkout_request_id: activeCheckoutReqId || undefined,
+    enabled: showMpesaModal && !!activeCheckoutReqId,
+  });
+
+  const completedMpesaTransactions = useMemo(() => {
+    const list = completedMpesaData?.results || [];
+    return [...list].sort((a, b) => {
+      const aMatch = Math.abs(Number(a.amount) - total) < 0.01 ? 1 : 0;
+      const bMatch = Math.abs(Number(b.amount) - total) < 0.01 ? 1 : 0;
+      return bMatch - aMatch;
+    });
+  }, [completedMpesaData, total]);
+
+  useEffect(() => {
+    if (!activeCheckoutReqId || !stkPollData?.results?.length) return;
+    const tx = stkPollData.results.find((t: any) => t.checkout_request_id === activeCheckoutReqId);
+    if (!tx) return;
+
+    if (tx.status === "SUCCESS") {
+      toast.success("M-Pesa Payment Confirmed", {
+        description: `Receipt ${tx.mpesa_receipt_number || "verified"} — KES ${Number(tx.amount).toLocaleString()}`,
       });
-      setCheckoutRequestId(response.CheckoutRequestID);
-      setIsMpesaWaiting(true);
-    } catch (err: any) {
-      setIsError(err.response?.data?.error || err.message || "STK Push failed");
-      setTimeout(() => setIsError(null), 5000);
+      setActiveCheckoutReqId(null);
+      executeSale("mpesa", Number(tx.amount || total), tx.id);
+    } else if (tx.status === "FAILED" || tx.status === "CANCELLED") {
+      setCheckoutError(tx.result_desc || "M-Pesa prompt was cancelled or failed.");
+      setActiveCheckoutReqId(null);
+      setIsSubmitting(false);
     }
-  };
+  }, [stkPollData, activeCheckoutReqId]);
+  const { printElement } = usePrint();
+  const billRef = useRef<HTMLDivElement>(null);
+  const [lastCompletedBill, setLastCompletedBill] = useState<any>(null);
 
-  const handleManualMpesaLink = async (tx: any) => {
-    try {
-      const finalCust = matchedCustomer || selectedCustomer;
-      const finalCustId = finalCust?.id || null;
-      const finalAmountPaid = Number(tx.amount) || total;
-      const mpesaCode = tx.mpesa_receipt_number || tx.mpesa_code || "";
-      
-      const response = await finalizeSale(finalCustId, finalAmountPaid);
-      
-      const result = {
-        amountPaid: finalAmountPaid,
-        changeGiven: Math.max(0, finalAmountPaid - total),
-        customerName: finalCust?.name,
-        mpesaCode,
-      };
-      setLastCheckoutResult(result);
+  // Screen Wake Lock & PWA Offline Sync Engine
+  useWakeLock(true);
+  const { isOnline, pendingCount, isSyncing, triggerSync, refreshPendingCount } = useOfflineSync(createSale);
 
-      if (autoPrintReceipt) {
-        // Auto-print: print, clear cart, close modal
-        if (billRef.current) {
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          await printElement(billRef.current);
-        }
-        setCart([]);
-        setShowMpesaCheckoutModal(false);
-        setLastCheckoutResult(null);
-      }
-      // If auto-print off — leave modal open showing success state with Print/New Sale buttons
-    } catch (err: any) {
-      setIsError(err.response?.data?.error || err.message || "Checkout failed");
-      setTimeout(() => setIsError(null), 5000);
+  const executeSale = async (
+    paymentMethod: "cash" | "mpesa" | "credit",
+    amountPaid: number,
+    mpesaTransactionId?: number
+  ) => {
+    if (cart.length === 0) return;
+    if (hasPortionShortage) {
+      setCheckoutError("Cart contains items exceeding available portion stock. Please adjust quantities.");
+      return;
     }
-  };
 
-  const handleConfirmCashCheckout = async () => {
-    try {
-      const finalCust = matchedCustomer || selectedCustomer;
-      const finalCustId = finalCust?.id || null;
-      const finalAmountPaid = Number(amountPaidInput || total);
-      
-      const response = await finalizeSale(finalCustId, finalAmountPaid);
-      
-      const result = {
-        amountPaid: finalAmountPaid,
-        changeGiven: Math.max(0, finalAmountPaid - total),
-        customerName: finalCust?.name,
-      };
-      setLastCheckoutResult(result);
+    setIsSubmitting(true);
+    setCheckoutError(null);
 
-      if (autoPrintReceipt) {
-        // Auto-print: print receipt, clear cart, close modal
-        if (billRef.current) {
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          await printElement(billRef.current);
-        }
+    const payload: any = {
+      items: cart.map((i) => ({
+        product: i.id,
+        quantity: i.quantity,
+        unit_price: i.selling_price,
+        total_price: i.selling_price * i.quantity,
+        name: i.name,
+      })),
+      payment_method: paymentMethod,
+      amount_paid: amountPaid,
+      table_number: selectedTableNumber || null,
+      customer: selectedCustomerId ? Number(selectedCustomerId) : null,
+      terminal_id: terminalId,
+    };
+
+    // 1. Offline Mode Fast-Path: If device is offline, queue directly in IndexedDB
+    if (!navigator.onLine) {
+      const offlineBillNum = `OFF-${Date.now().toString().slice(-6)}`;
+      try {
+        await queueOfflineSale({
+          offline_bill_number: offlineBillNum,
+          items: payload.items,
+          payment_method: paymentMethod,
+          amount_paid: amountPaid,
+          table_number: selectedTableNumber || null,
+          customer: selectedCustomerId ? Number(selectedCustomerId) : null,
+          terminal_id: terminalId,
+          subtotal,
+          tax,
+          total,
+          staff_name: profile?.username || "Cashier",
+        });
+
+        await refreshPendingCount();
+        toast.info("Offline Sale Recorded", {
+          description: `Bill ${offlineBillNum} saved to terminal. Will sync once internet resumes.`,
+        });
+
+        setLastCompletedBill({
+          billNumber: offlineBillNum,
+          items: cart.map((i) => ({ name: i.name, quantity: i.quantity, price: i.selling_price })),
+          subtotal,
+          tax,
+          total,
+          tableNumber: selectedTableNumber || "Takeaway",
+          staffName: profile?.username || "Cashier",
+          paymentMethod: `${paymentMethod.toUpperCase()} (OFFLINE)`,
+          amountPaid,
+          changeAmount: Math.max(0, amountPaid - total),
+        });
+
         setCart([]);
         setShowCashCheckoutModal(false);
-        setLastCheckoutResult(null);
+        setShowMpesaModal(false);
+      } catch (dbErr: any) {
+        setCheckoutError("Failed to save offline sale to device storage: " + dbErr?.message);
+      } finally {
+        setIsSubmitting(false);
       }
-      // If auto-print off — leave modal open showing success state with Print/New Sale buttons
-    } catch (err: any) {
-      setIsError(err.response?.data?.error || err.message || "Checkout failed");
-      setTimeout(() => setIsError(null), 5000);
-    }
-  };
-
-  const finalizeSale = async (overrideCustomerId?: number | null, overrideAmountPaid?: number) => {
-    const finalCustomerId = overrideCustomerId !== undefined ? overrideCustomerId : selectedCustomerId;
-    const finalAmountPaid = overrideAmountPaid !== undefined ? overrideAmountPaid : Number(amountPaid);
-
-    const saleData = {
-      items: cart.map((item) => ({
-        product: item.id,
-        quantity: item.quantity,
-        unit_price: item.selling_price,
-      })),
-      customer: finalCustomerId,
-      payment_method: paymentMethod,
-      amount_paid: finalAmountPaid,
-      loyalty_points_redeemed: loyaltyPointsToRedeem,
-      tax_percentage: 16,
-      order_type: orderType,
-    };
-    const response = await createSale.mutateAsync(saleData);
-
-    // Only reset the POS UI immediately when no modal is managing its own
-    // post-sale success state (cash modal and M-Pesa modal each handle their
-    // own success screens and trigger cart/state resets via their own buttons).
-    if (!showCashCheckoutModal && !showMpesaCheckoutModal) {
-      setIsSuccess(true);
-      setTableNumber("");
-      setSelectedCustomerId(null);
-      setLoyaltyPointsToRedeem(0);
-      setPaymentMethod("cash");
-      setMpesaPhone("");
-      setTimeout(() => setIsSuccess(false), 3000);
+      return;
     }
 
-    return response;
-  };
-
-  const handleCheckout = async () => {
+    // 2. Online Mode Path with Network Drop Fallback
     try {
-      if (activeSection === "restaurant") {
-        // Send to KDS instead of recording a Sale
-        const kdsData = {
-          table_number: tableNumber,
-          order_type: orderType,
-          items: cart.map((item) => ({
-            product_id: item.id,
-            name: item.name,
-            quantity: item.quantity,
-            station: "kitchen",
-          })),
-        };
-        await createKDSOrder.mutateAsync(kdsData);
+      const saleResult = await createSale(payload);
 
-        // Print physical ticket
-        // Filter items for KOT (only restaurant/bar)
-        const kotItems = cart.filter(item => 
-          item.category_type === "restaurant" || item.category_type === "bar"
-        );
-
-        if (kotRef.current && kotItems.length > 0) {
-          await printElement(kotRef.current);
+      if (mpesaTransactionId && saleResult?.id) {
+        try {
+          await linkMpesaTransaction({ id: mpesaTransactionId, sale_id: saleResult.id });
+        } catch (linkErr) {
+          console.warn("Could not link M-Pesa transaction:", linkErr);
         }
-        
-        // Also print Bill for restaurant
-        if (billRef.current) {
-          await new Promise(resolve => setTimeout(resolve, 500)); // Slight delay between prints
-          await printElement(billRef.current);
-        }
-        
-        setIsSuccess(true);
-        setCart([]); // Clear cart after printing
-        setTableNumber("");
-        setTimeout(() => setIsSuccess(false), 3000);
-      } else if (paymentMethod === 'mpesa') {
-        setShowMpesaCheckoutModal(true);
-        setMpesaActiveTab("stk");
-        refetchMpesaTxs();
-      } else {
-        await finalizeSale();
-        // Print Receipt for Retail/Bar
-        if (billRef.current) {
-          await printElement(billRef.current);
-        }
-        setCart([]); // Clear cart after printing
       }
+
+      // If restaurant/bar, also post to KDS
+      if (activeSection !== "general") {
+        try {
+          await createKDSOrder({
+            table_number: selectedTableNumber || "Bar Walk-in",
+            order_type: activeSection === "restaurant" ? "dine_in" : "bar",
+            items: cart.map((i) => ({
+              name: i.name,
+              quantity: i.quantity,
+              notes: "",
+            })),
+          });
+        } catch (kdsErr) {
+          console.warn("KDS order dispatch note:", kdsErr);
+        }
+      }
+
+      setLastCompletedBill({
+        billNumber: saleResult?.receipt_number || `BN-${Date.now().toString().slice(-6)}`,
+        items: cart.map((i) => ({ name: i.name, quantity: i.quantity, price: i.selling_price })),
+        subtotal,
+        tax,
+        total,
+        tableNumber: selectedTableNumber || "Takeaway",
+        staffName: profile?.username || "Cashier",
+        paymentMethod: paymentMethod.toUpperCase(),
+        amountPaid,
+        changeAmount: Math.max(0, amountPaid - total),
+      });
+
+      setCart([]);
+      setShowCashCheckoutModal(false);
+      setShowMpesaModal(false);
+      setActiveCheckoutReqId(null);
+      setLinkingTxId(null);
     } catch (err: any) {
-      setIsError(err.response?.data?.error || err.message || "Transaction failed");
-      setIsMpesaWaiting(false);
-      setTimeout(() => setIsError(null), 5000);
+      // If server dropped connection or network failed, gracefully fallback to local queue
+      const isNetworkDrop = !navigator.onLine || !err?.response || err?.message === "Network Error" || err?.code === "ERR_NETWORK";
+      if (isNetworkDrop) {
+        const offlineBillNum = `OFF-${Date.now().toString().slice(-6)}`;
+        try {
+          await queueOfflineSale({
+            offline_bill_number: offlineBillNum,
+            items: payload.items,
+            payment_method: paymentMethod,
+            amount_paid: amountPaid,
+            table_number: selectedTableNumber || null,
+            customer: selectedCustomerId ? Number(selectedCustomerId) : null,
+            terminal_id: terminalId,
+            subtotal,
+            tax,
+            total,
+            staff_name: profile?.username || "Cashier",
+          });
+          await refreshPendingCount();
+          toast.warning("Server Unreachable — Sale Queued Locally", {
+            description: `Bill ${offlineBillNum} safely saved to terminal. Will auto-sync when connection restores.`,
+          });
+          setLastCompletedBill({
+            billNumber: offlineBillNum,
+            items: cart.map((i) => ({ name: i.name, quantity: i.quantity, price: i.selling_price })),
+            subtotal,
+            tax,
+            total,
+            tableNumber: selectedTableNumber || "Takeaway",
+            staffName: profile?.username || "Cashier",
+            paymentMethod: `${paymentMethod.toUpperCase()} (OFFLINE)`,
+            amountPaid,
+            changeAmount: Math.max(0, amountPaid - total),
+          });
+          setCart([]);
+          setShowCashCheckoutModal(false);
+          setShowMpesaModal(false);
+          return;
+        } catch (queueErr) {
+          console.error("Local queue failed", queueErr);
+        }
+      }
+
+      const msg = err?.response?.data?.error || err?.response?.data?.detail || err?.message || "Failed to process sale.";
+      setCheckoutError(msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const sectionConfig = {
-    general: { label: "Retail Shop", icon: Store, color: "bg-navy", text: "text-brass" },
-    restaurant: {
-      label: "Kitchen / Restaurant",
-      icon: Utensils,
-      color: "bg-orange-950",
-      text: "text-orange-400",
-    },
-    bar: { label: "Bar / Drinks", icon: Wine, color: "bg-purple-950", text: "text-purple-400" },
+  const handlePrintReceipt = () => {
+    if (billRef.current) {
+      printElement(billRef.current);
+    }
   };
 
   return (
-    <div className="px-6 md:px-8 py-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 max-w-[1700px] mx-auto min-h-[calc(100vh-100px)]">
-      {/* Catalog */}
-      <section className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col h-full">
-        {/* Terminal Header */}
-        <div className="px-6 py-5 border-b border-border bg-muted/20 flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-xl text-foreground tracking-wide flex items-center gap-2">
-              Terminal 01
-              <span className="inline-flex size-2 rounded-full bg-emerald-500 animate-pulse" />
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5 uppercase tracking-tighter">
-              Multi-Section POS — {sectionConfig[activeSection].label}
-            </p>
-          </div>
-          {availableSections.length > 1 && (
-            <div className="flex bg-muted/40 p-1 rounded-xl border border-border">
-              {availableSections.map((s) => (
+    <div className="flex h-screen bg-[#f1f5f9] overflow-hidden font-sans">
+      {/* Hidden Print Container */}
+      <div className="hidden">
+        {lastCompletedBill && (
+          <BillTemplate
+            ref={billRef}
+            businessName={company?.name || "Fahari Nexus"}
+            address={company?.address || ""}
+            phone={company?.phone || ""}
+            tableNumber={lastCompletedBill.tableNumber}
+            waiterName={lastCompletedBill.staffName}
+            staffName={lastCompletedBill.staffName}
+            billNumber={lastCompletedBill.billNumber}
+            items={lastCompletedBill.items}
+            subtotal={lastCompletedBill.subtotal}
+            tax={lastCompletedBill.tax}
+            total={lastCompletedBill.total}
+            paymentMethod={lastCompletedBill.paymentMethod}
+            amountPaid={lastCompletedBill.amountPaid}
+            changeAmount={lastCompletedBill.changeAmount}
+          />
+        )}
+      </div>
+
+      {/* Main Catalog View */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* Top Header Navigation */}
+        <header className="bg-white border-b border-slate-200/90 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-2xs z-20">
+          {/* Section Switcher Pills */}
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/80">
+            {(Object.keys(sectionConfig) as PosSection[]).map((sec) => {
+              const cfg = sectionConfig[sec];
+              const Icon = cfg.icon;
+              const isActive = activeSection === sec;
+              return (
                 <button
-                  key={s}
-                  onClick={() => setActiveSection(s)}
+                  key={sec}
+                  onClick={() => {
+                    setActiveSection(sec);
+                    setSelectedCategoryId("all");
+                  }}
                   className={cn(
-                    "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all",
-                    activeSection === s
-                      ? `${sectionConfig[s].color} ${sectionConfig[s].text} shadow-lg`
-                      : "text-muted-foreground hover:text-foreground",
+                    "flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                    isActive
+                      ? "bg-white text-slate-900 shadow-2xs border border-slate-200/60"
+                      : "text-slate-500 hover:text-slate-900 hover:bg-white/50"
                   )}
                 >
-                  {s === "general" && <Store className="size-3.5" />}
-                  {s === "restaurant" && <Utensils className="size-3.5" />}
-                  {s === "bar" && <Wine className="size-3.5" />}
-                  {s}
+                  <Icon className={cn("size-3.5", isActive ? cfg.text : "text-slate-400")} />
+                  {cfg.label}
                 </button>
-              ))}
+              );
+            })}
+          </div>
+
+          {/* Dedicated Always-Focused Barcode Scanner (Retail Mode) */}
+          {activeSection === "general" && (
+            <div className="relative flex-1 max-w-xs min-w-[210px]">
+              <Barcode
+                className={cn(
+                  "absolute left-3 top-1/2 -translate-y-1/2 size-4 transition-colors",
+                  isBarcodeFocused ? "text-emerald-600" : "text-slate-400"
+                )}
+              />
+              <input
+                ref={barcodeInputRef}
+                type="text"
+                autoFocus
+                placeholder="Scan barcode / SKU..."
+                value={barcodeInput}
+                onChange={(e) => setBarcodeInput(e.target.value)}
+                onFocus={() => setIsBarcodeFocused(true)}
+                onBlur={() => {
+                  setIsBarcodeFocused(false);
+                  if (
+                    activeSection === "general" &&
+                    !showCashCheckoutModal &&
+                    !showMpesaModal &&
+                    !showClearCartPinPad
+                  ) {
+                    setTimeout(() => {
+                      const activeTag = document.activeElement?.tagName;
+                      if (activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
+                        barcodeInputRef.current?.focus();
+                      }
+                    }, 80);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleBarcodeScan(barcodeInput);
+                  }
+                }}
+                className={cn(
+                  "w-full rounded-xl pl-9 pr-16 py-2 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all",
+                  isBarcodeFocused
+                    ? "bg-emerald-50/60 border border-emerald-400 ring-2 ring-emerald-500/20"
+                    : "bg-slate-50 border border-slate-200/90"
+                )}
+              />
+              <span
+                className={cn(
+                  "absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded",
+                  isBarcodeFocused
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-200 text-slate-500"
+                )}
+              >
+                {isBarcodeFocused ? "READY" : "SCAN"}
+              </span>
             </div>
           )}
-        </div>
 
-        {/* Search Bar */}
-        <div className="px-6 py-4 flex items-center gap-3 border-b border-border">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          {/* Search Bar */}
+          <div className="relative flex-1 max-w-md min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
             <input
+              type="text"
+              placeholder="Search products, SKU or barcode..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search ${activeSection} items...`}
-              className="w-full h-11 pl-10 pr-4 rounded-xl bg-muted/40 border border-border text-sm outline-none focus:border-brass/60 focus:ring-4 focus:ring-brass/10 transition-all"
+              className="w-full bg-slate-50 border border-slate-200/90 rounded-xl pl-9 pr-3.5 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
-          <button className="h-11 px-4 rounded-xl border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-all flex items-center gap-2 text-sm font-medium">
-            <Barcode className="size-4" />
-            Scan
-          </button>
-        </div>
-        {/* Category Tabs */}
-        <div className="px-6 py-2 border-b border-border bg-muted/5 flex items-center gap-2 overflow-x-auto scrollbar-hide">
+
+          {/* Table / Customer Selectors */}
+          <div className="flex items-center gap-2.5">
+            {activeSection !== "general" && (
+              <select
+                value={selectedTableNumber}
+                onChange={(e) => setSelectedTableNumber(e.target.value)}
+                className="bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none"
+              >
+                <option value="">Walk-in / Bar Counter</option>
+                {((Array.isArray(tablesData) ? tablesData : tablesData?.results) || []).map((t: any) => (
+                  <option key={t.id} value={t.number}>
+                    Table {t.number} ({t.status})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={selectedCustomerId}
+              onChange={(e) => setSelectedCustomerId(e.target.value)}
+              className="bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none"
+            >
+              <option value="">Walk-in Customer</option>
+              {((Array.isArray(customersData) ? customersData : customersData?.results) || []).map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.phone || "No phone"})
+                </option>
+              ))}
+            </select>
+
+            {/* Offline Status & PWA Install Controls */}
+            <div className="flex items-center gap-2">
+              <NetworkStatusPill
+                isOnline={isOnline}
+                pendingCount={pendingCount}
+                isSyncing={isSyncing}
+                onSync={triggerSync}
+              />
+              <PwaInstallBanner />
+            </div>
+          </div>
+        </header>
+
+        {/* Categories Capsule Bar */}
+        <div className="bg-white border-b border-slate-200/80 px-5 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
           <button
-            onClick={() => setActiveCategory("all")}
+            onClick={() => setSelectedCategoryId("all")}
             className={cn(
-              "px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition-all border",
-              activeCategory === "all"
-                ? "bg-foreground text-background border-foreground shadow-lg"
-                : "bg-background text-muted-foreground border-border hover:bg-muted",
+              "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+              selectedCategoryId === "all"
+                ? "bg-slate-900 text-white shadow-2xs"
+                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:bg-slate-100"
             )}
           >
             All Categories
           </button>
-          {categories.map((cat: any) => (
+          {((Array.isArray(categoriesData) ? categoriesData : categoriesData?.results) || []).map((cat: any) => (
             <button
               key={cat.id}
-              onClick={() => setActiveCategory(cat.name)}
+              onClick={() => setSelectedCategoryId(String(cat.id))}
               className={cn(
-                "px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition-all border",
-                activeCategory === cat.name
-                  ? "bg-foreground text-background border-foreground shadow-lg"
-                  : "bg-background text-muted-foreground border-border hover:bg-muted",
+                "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+                selectedCategoryId === String(cat.id)
+                  ? "bg-slate-900 text-white shadow-2xs"
+                  : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:bg-slate-100"
               )}
             >
               {cat.name}
@@ -665,699 +831,652 @@ function PosPage() {
           ))}
         </div>
 
-        {/* Products Grid */}
-        <div className="p-6 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 overflow-y-auto max-h-[700px]">
-          {isLoading ? (
-            <div className="col-span-full flex flex-col items-center justify-center py-32 text-muted-foreground gap-4">
-              <Loader2 className="size-10 animate-spin text-brass" />
-              <p className="font-serif italic text-lg">Syncing Inventory...</p>
+        {/* Global Error Banner */}
+        {checkoutError && (
+          <div className="mx-5 mt-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-between text-xs font-bold animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-rose-600" />
+              <span>{checkoutError}</span>
+            </div>
+            <button onClick={() => setCheckoutError(null)} className="text-rose-400 hover:text-rose-600">
+              <X className="size-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Product Grid */}
+        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
+          {loadingProducts ? (
+            <div className="h-64 flex flex-col items-center justify-center text-slate-400">
+              <Loader2 className="size-8 animate-spin text-indigo-600 mb-2" />
+              <span className="text-xs font-bold">Loading POS Catalog...</span>
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="col-span-full flex flex-col items-center justify-center py-32 text-muted-foreground border-2 border-dashed border-border rounded-2xl">
-              <div className="size-20 rounded-full bg-muted/30 flex items-center justify-center mb-4">
-                {activeSection === "general" && <Store className="size-10 opacity-20" />}
-                {activeSection === "restaurant" && <Utensils className="size-10 opacity-20" />}
-                {activeSection === "bar" && <Wine className="size-10 opacity-20" />}
-              </div>
-              <p className="text-lg font-medium">
-                No items in {sectionConfig[activeSection].label}
-              </p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Try a different section or clear search.
-              </p>
-              <button
-                onClick={() => setSearchQuery("")}
-                className="text-brass hover:underline mt-4 text-sm font-medium"
-              >
-                Clear all filters
-              </button>
+            <div className="h-64 flex flex-col items-center justify-center text-slate-400 text-xs">
+              <Package className="size-10 opacity-30 mb-2" />
+              <span className="font-bold">No products match current filters</span>
             </div>
           ) : (
-            filteredProducts.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => addToCart(p)}
-                className="group text-left rounded-xl border border-border bg-background hover:border-brass/40 hover:shadow-xl hover:shadow-brass/5 transition-all p-4 active:scale-95"
-              >
-                <div className="aspect-square rounded-lg bg-gradient-to-br from-muted to-muted/30 mb-4 overflow-hidden relative">
-                  {p.image ? (
-                    <img
-                      src={p.image}
-                      alt={p.name}
-                      className="w-full h-full object-cover transition-transform group-hover:scale-110"
-                    />
-                  ) : (
-                    <div className="w-full h-full grid place-items-center text-muted-foreground group-hover:text-brass transition-colors">
-                      {activeSection === "restaurant" ? (
-                        <Utensils className="size-10 opacity-20" />
-                      ) : (
-                        <ShoppingCart className="size-10 opacity-20" />
-                      )}
-                    </div>
-                  )}
-                  <div className="absolute top-2 right-2 px-2 py-1 rounded bg-navy/80 text-[10px] font-display text-brass-light backdrop-blur-sm">
-                    {p.product_type === 'service' ? (
-                      "Unlimited"
-                    ) : p.product_type === 'menu_item' ? (
-                      `${p.portions_available ?? 0} portions`
-                    ) : (
-                      `${p.stock_quantity} available`
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
+              {filteredProducts.map((p) => {
+                const isOutOfStock = isProductOutOfStock(p);
+                const portions = p.portions_available ?? 0;
+                const stockQty = p.stock_quantity ?? 0;
+
+                return (
+                  <button
+                    key={p.id}
+                    disabled={isOutOfStock}
+                    onClick={() => addToCart(p)}
+                    className={cn(
+                      "group flex flex-col justify-between p-3 rounded-2xl border transition-all text-left shadow-2xs relative overflow-hidden select-none",
+                      isOutOfStock
+                        ? "bg-slate-50/70 border-slate-200/80 opacity-60 cursor-not-allowed"
+                        : "bg-white border-slate-200/90 hover:border-indigo-400 hover:shadow-md active:scale-[0.98] cursor-pointer"
                     )}
-                  </div>
-                </div>
-                <div className="text-sm font-semibold text-foreground truncate group-hover:text-brass transition-colors">
-                  {p.name}
-                </div>
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-display">
-                    {p.sku}
-                  </span>
-                  <span className="text-base font-bold tabular-nums text-foreground">
-                    KES {p.selling_price.toLocaleString()}
-                  </span>
-                </div>
-              </button>
-            ))
-          )}
-        </div>
-      </section>
+                  >
+                    <div className="w-full aspect-square rounded-xl mb-2.5 overflow-hidden relative shadow-inner bg-slate-50">
+                      <ProductImage
+                        src={p.image_url || p.image}
+                        alt={p.name}
+                        categoryType={p.category_type}
+                      />
 
-      {/* Checkout Sidebar */}
-      <aside className="rounded-2xl border border-border bg-card shadow-lg overflow-hidden flex flex-col h-full sticky top-6">
-        <div
-          className={cn(
-            "px-6 py-6 transition-colors duration-500 flex items-center justify-between",
-            activeSection === "general"
-              ? "bg-navy"
-              : activeSection === "restaurant"
-                ? "bg-orange-950"
-                : "bg-purple-950",
-          )}
-        >
-          <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-sm border border-white/20">
-              <ShoppingCart className="size-6 text-white" />
-            </div>
-            <div>
-              <h2 className="font-display tracking-widest text-lg leading-tight uppercase text-white">
-                Checkout
-              </h2>
-              <p className="text-[10px] opacity-60 uppercase tracking-widest font-medium text-white">
-                {activeSection} Mode
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-display text-white tabular-nums leading-none">
-              {cart.length}
-            </div>
-            <div className="text-[10px] uppercase tracking-tighter opacity-60 text-white">
-              Items
-            </div>
-          </div>
-        </div>
-
-        {/* Status Overlays */}
-        {isSuccess && (
-          <div className="mx-4 mt-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
-            <CheckCircle2 className="size-5 shrink-0" />
-            <div className="text-xs font-medium">Order Placed Successfully!</div>
-          </div>
-        )}
-        {isError && (
-          <div className="mx-4 mt-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
-            <XCircle className="size-5 shrink-0" />
-            <div className="text-xs font-medium">{isError}</div>
-          </div>
-        )}
-
-        {/* Restaurant Controls */}
-        {activeSection !== "general" && (
-          <div className="px-4 mt-4 grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground ml-1">
-                Table No.
-              </label>
-              <div className="relative">
-                <Utensils className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                <select
-                  value={tableNumber}
-                  onChange={(e) => setTableNumber(e.target.value)}
-                  className="w-full h-10 pl-9 pr-3 rounded-lg bg-muted/30 border border-border text-xs focus:ring-2 focus:ring-brass/20 outline-none appearance-none"
-                >
-                  <option value="">Select Table</option>
-                  {tables.map((t) => (
-                    <option key={t.id} value={t.table_number} disabled={t.status === "occupied"}>
-                      {t.name} {t.status === "occupied" ? "(Occupied)" : ""}
-                    </option>
-                  ))}
-                  {!tables.length && <option value="POS-1">Terminal Default</option>}
-                </select>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground ml-1">
-                Service
-              </label>
-              <select
-                value={orderType}
-                onChange={(e) => setOrderType(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-muted/30 border border-border text-xs focus:ring-2 focus:ring-brass/20 outline-none appearance-none"
-              >
-                <option value="dine_in">Dine In</option>
-                <option value="takeaway">Takeaway</option>
-                <option value="delivery">Delivery</option>
-              </select>
-            </div>
-          </div>
-        )}
-
-        {/* Customer Selection */}
-        <div className="px-4 mt-6 space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground ml-1 flex justify-between">
-              Customer Selection
-              {selectedCustomer && (
-                <span className="text-brass normal-case tracking-normal">
-                  Pts: {selectedCustomer.loyalty_points} | Debt: KES {selectedCustomer.outstanding_debt}
-                </span>
-              )}
-            </label>
-            <div className="relative">
-              <Users className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-              <select
-                value={selectedCustomerId || ""}
-                onChange={(e) => setSelectedCustomerId(e.target.value ? Number(e.target.value) : null)}
-                className="w-full h-10 pl-9 pr-3 rounded-lg bg-muted/30 border border-border text-xs focus:ring-2 focus:ring-brass/20 outline-none appearance-none"
-              >
-                <option value="">Walk-in Customer</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.phone || "No phone"})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Loyalty Redemption */}
-          {invSettings?.enable_loyalty_program && selectedCustomer && selectedCustomer.loyalty_points >= (invSettings?.min_points_to_redeem ?? 0) && (
-            <div className="p-4 rounded-xl border border-brass/20 bg-brass/5 space-y-3 animate-in fade-in slide-in-from-top-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Coins className="size-4 text-brass" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-foreground">
-                    Loyalty Rewards
-                  </span>
-                </div>
-                <span className="text-[10px] font-medium text-brass">
-                  Value: KES {invSettings.loyalty_point_value}/pt
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  max={selectedCustomer.loyalty_points}
-                  value={loyaltyPointsToRedeem || ""}
-                  onChange={(e) => setLoyaltyPointsToRedeem(Math.min(selectedCustomer.loyalty_points, Number(e.target.value)))}
-                  placeholder="Points to use..."
-                  className="flex-1 h-9 px-3 rounded-lg bg-background border border-border text-xs outline-none focus:border-brass/40"
-                />
-                <button 
-                  onClick={() => setLoyaltyPointsToRedeem(0)}
-                  className="px-3 h-9 rounded-lg border border-border text-[10px] font-bold uppercase hover:bg-muted"
-                >
-                  Clear
-                </button>
-              </div>
-              {loyaltyDiscount > 0 && (
-                <p className="text-[10px] text-emerald-500 font-medium">
-                  Applying KES {loyaltyDiscount.toLocaleString()} discount
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Cart Items */}
-        {cart.length > 0 && (
-          <div className="px-4 pt-4 flex items-center justify-between border-t border-border mt-4 shrink-0">
-            <span className="text-[10px] uppercase tracking-widest font-black text-muted-foreground ml-1">
-              Basket Items
-            </span>
-            <button
-              onClick={handleClearCartClick}
-              className="text-[10px] text-rose-500 hover:text-rose-600 font-black uppercase flex items-center gap-1 transition-all hover:scale-105 active:scale-95 bg-rose-500/5 px-2.5 py-1 rounded-lg border border-rose-500/10"
-            >
-              <Trash2 className="size-3" />
-              Clear Basket
-            </button>
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-          {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center opacity-40 py-20">
-              <div className="size-20 mx-auto rounded-full border-2 border-dashed border-border grid place-items-center text-muted-foreground mb-6">
-                <ShoppingCart className="size-10" />
-              </div>
-              <div className="font-display text-lg tracking-wide uppercase">Empty Basket</div>
-              <p className="text-xs max-w-[180px] mx-auto mt-2 italic">
-                Awaiting customer selection...
-              </p>
-            </div>
-          ) : (
-            cart.map((item) => (
-              <div
-                key={item.id}
-                className="group p-3 rounded-xl border border-border bg-muted/20 hover:border-brass/30 transition-all"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="size-12 rounded-lg bg-background border border-border overflow-hidden shrink-0">
-                    {item.image ? (
-                      <img src={item.image} alt={item.name} className="size-full object-cover" />
-                    ) : (
-                      <div className="size-full grid place-items-center text-muted-foreground bg-muted/10">
-                        {item.category_type === "restaurant" ? (
-                          <Utensils className="size-5 opacity-20" />
+                      {/* Stock / Portion Badge */}
+                      <div className="absolute top-2 right-2">
+                        {p.product_type === "service" ? (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-900/80 text-[10px] font-bold text-white backdrop-blur-md">
+                            Unlimited
+                          </span>
+                        ) : isOutOfStock ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500 text-[10px] font-black text-white shadow-xs">
+                            Sold Out
+                          </span>
+                        ) : p.product_type === "menu_item" ? (
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-xs",
+                              portions < 5
+                                ? "bg-amber-500 text-white animate-pulse"
+                                : "bg-slate-900/80 text-white"
+                            )}
+                          >
+                            {portions} portions
+                          </span>
                         ) : (
-                          <Barcode className="size-5 opacity-20" />
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-xs",
+                              stockQty < 5
+                                ? "bg-amber-500 text-white"
+                                : "bg-slate-900/80 text-white"
+                            )}
+                          >
+                            {stockQty} left
+                          </span>
                         )}
                       </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold truncate text-foreground">
-                      {item.name}
                     </div>
-                    <div className="flex items-center justify-between mt-3">
-                      <div className="flex items-center gap-2 bg-background border border-border rounded-lg p-1">
-                        <button
-                          onClick={() => updateQuantity(item.id, -1)}
-                          className="size-7 rounded-md hover:bg-muted text-muted-foreground transition-colors flex items-center justify-center active:scale-90"
-                        >
-                          <Minus className="size-3" />
-                        </button>
-                        <span className="text-xs font-bold tabular-nums w-6 text-center">
-                          {item.quantity}
+
+                    <div>
+                      <h4 className="font-bold text-xs text-slate-800 leading-tight mb-1 truncate w-full group-hover:text-indigo-600 transition-colors">
+                        {p.name}
+                      </h4>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                          {p.sku || "SKU"}
                         </span>
-                        <button
-                          onClick={() => updateQuantity(item.id, 1)}
-                          className="size-7 rounded-md hover:bg-muted text-muted-foreground transition-colors flex items-center justify-center active:scale-90"
-                        >
-                          <Plus className="size-3" />
-                        </button>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-xs font-bold text-foreground">
-                          KES {(item.selling_price * item.quantity).toLocaleString()}
-                        </div>
-                        <button
-                          onClick={() => handleDeleteCartItem(item.id)}
-                          className="text-[10px] text-rose-500 hover:text-rose-600 font-medium transition-colors mt-1"
-                        >
-                          Delete
-                        </button>
+                        <p className="text-indigo-600 font-black text-xs tabular-nums">
+                          <span className="text-[10px] font-bold text-slate-400 mr-0.5">KES</span>
+                          {p.selling_price.toLocaleString()}
+                        </p>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Summary & Checkout */}
-        <div className="px-6 py-6 bg-muted/30 border-t border-border space-y-3">
-          <div className="flex justify-between text-xs font-medium text-muted-foreground">
-            <span>Subtotal</span>
-            <span className="tabular-nums font-bold text-foreground">
-              KES {subtotal.toLocaleString()}
-            </span>
-          </div>
-          {/* Tax row removed as per user request */}
-          {loyaltyDiscount > 0 && (
-            <div className="flex justify-between text-xs font-medium text-emerald-500">
-              <span>Loyalty Discount</span>
-              <span className="tabular-nums font-bold">
-                - KES {loyaltyDiscount.toLocaleString()}
-              </span>
+                  </button>
+                );
+              })}
             </div>
           )}
-
-          {/* Payment Method & Amount Paid */}
-          <div className="pt-4 space-y-3">
-            <div className="flex gap-2">
-              <button
-                onClick={() => setPaymentMethod("cash")}
-                className={cn(
-                  "flex-1 h-9 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all",
-                  paymentMethod === "cash" ? "bg-navy text-white border-navy" : "border-border text-muted-foreground hover:bg-muted"
-                )}
-              >
-                Cash
-              </button>
-              <button
-                onClick={() => setPaymentMethod("credit")}
-                disabled={!selectedCustomerId}
-                className={cn(
-                  "flex-1 h-9 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all",
-                  paymentMethod === "credit" ? "bg-rose-900 text-white border-rose-900" : "border-border text-muted-foreground hover:bg-muted disabled:opacity-30"
-                )}
-              >
-                Debt / Credit
-              </button>
-              <button
-                onClick={() => setPaymentMethod("mpesa")}
-                className={cn(
-                  "flex-1 h-9 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all",
-                  paymentMethod === "mpesa" ? "bg-emerald-900 text-white border-emerald-900" : "border-border text-muted-foreground hover:bg-muted"
-                )}
-              >
-                M-Pesa
-              </button>
-            </div>
-            
-            {paymentMethod === "mpesa" && (
-              <div className="relative animate-in slide-in-from-top-2 duration-200">
-                <Smartphone className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={mpesaPhone}
-                  onChange={(e) => setMpesaPhone(e.target.value)}
-                  className="w-full h-10 pl-9 pr-4 rounded-lg bg-emerald-500/5 border border-emerald-500/20 text-sm font-medium outline-none focus:border-emerald-500/40"
-                  placeholder="Enter M-Pesa Number..."
-                />
-              </div>
-            )}
-            
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">
-                PAID:
-              </span>
-              <input
-                type="number"
-                value={amountPaid}
-                onChange={(e) => setAmountPaid(e.target.value)}
-                className="w-full h-10 pl-12 pr-4 rounded-lg bg-muted/20 border border-border text-sm font-bold tabular-nums outline-none focus:border-brass/40"
-                placeholder="0.00"
-              />
-            </div>
-          </div>
-          <div className="flex justify-between items-end pt-4 border-t border-border">
-            <div className="font-display text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Amount Due
-            </div>
-            <div className="text-3xl font-display text-foreground tabular-nums tracking-tighter">
-              <span className="text-sm font-sans font-bold text-brass mr-1">KES</span>
-              {total.toLocaleString()}
-            </div>
-          </div>
-
-          {/* Auto-Print Receipt Toggle */}
-          <div className="flex items-center justify-between px-1 py-2 rounded-xl border border-border bg-muted/10 mt-1">
-            <div className="flex items-center gap-2">
-              <Printer className="size-3.5 text-muted-foreground" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                Auto-Print Receipt
-              </span>
-            </div>
-            <button
-              id="auto-print-toggle"
-              onClick={() => toggleAutoPrint(!autoPrintReceipt)}
-              className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                autoPrintReceipt ? "bg-emerald-500" : "bg-muted"
-              )}
-              role="switch"
-              aria-checked={autoPrintReceipt}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                  autoPrintReceipt ? "translate-x-4" : "translate-x-0"
-                )}
-              />
-            </button>
-          </div>
-          <button
-            onClick={() => {
-              if (paymentMethod === "cash" && activeSection !== "restaurant") {
-                setShowCashCheckoutModal(true);
-                setAmountPaidInput("");
-                setCustomerPhoneInput("");
-                setLastCheckoutResult(null);
-              } else {
-                handleCheckout();
-              }
-            }}
-            disabled={cart.length === 0 || createSale.isPending}
-            className={cn(
-              "w-full mt-6 h-14 rounded-xl text-white font-bold uppercase tracking-widest shadow-xl transition-all active:scale-[0.98] disabled:opacity-50 disabled:grayscale disabled:cursor-not-allowed flex items-center justify-center gap-3 group",
-              activeSection === "general"
-                ? "bg-navy shadow-navy/20"
-                : activeSection === "restaurant"
-                  ? "bg-orange-800 shadow-orange-950/20"
-                  : "bg-purple-800 shadow-purple-950/20",
-              isMpesaWaiting && "bg-emerald-600 animate-pulse"
-            )}
-          >
-            {createSale.isPending || isMpesaWaiting ? (
-              <>
-                <Loader2 className="size-5 animate-spin" />
-                {isMpesaWaiting ? "Awaiting Payment PIN..." : "Processing..."}
-              </>
-            ) : (
-              <>
-                {activeSection === "restaurant" ? "Send to Kitchen" : "Complete Sale"}
-                <CheckCircle2 className="size-5 opacity-40 group-hover:opacity-100 transition-opacity" />
-              </>
-            )}
-          </button>
         </div>
-      </aside>
-
-      {/* Hidden Receipts for Printing */}
-      <div className="hidden">
-        <KOTTemplate
-          ref={kotRef}
-          tableNumber={tableNumber || "POS-1"}
-          waiterName="POS Staff"
-          orderType={orderType}
-          round={1}
-          items={cart
-            .filter(item => item.category_type === "restaurant" || item.category_type === "bar")
-            .map((item) => ({ name: item.name, quantity: item.quantity }))
-          }
-        />
-        <BillTemplate
-          ref={billRef}
-          businessName={company?.name}
-          address={company?.primary_address}
-          phone={company?.phone_number}
-          logoUrl={company?.logo}
-          tableNumber={tableNumber || "COUNTER"}
-          terminalId={terminalId}
-          staffName={profile?.first_name || "STAFF"}
-          waiterName={
-            cart.some(item => item.category_type === "restaurant" || item.category_type === "bar")
-              ? "Waiter"
-              : "Staff"
-          }
-          billNumber={`BN-${Date.now().toString().slice(-6)}`}
-          items={cart.map(item => ({ 
-            name: item.name, 
-            quantity: item.quantity, 
-            price: item.selling_price 
-          }))}
-          subtotal={subtotal}
-          tax={tax}
-          total={total}
-          kraPin={activeEtims?.kra_pin}
-          buyerPin={selectedCustomer?.tax_id}
-          serialNumber={activeEtims?.serial_number}
-          isEtimsEnabled={!!activeEtims}
-          customerName={lastCheckoutResult?.customerName || selectedCustomer?.name}
-          paymentMethod={paymentMethod}
-          amountPaid={lastCheckoutResult ? lastCheckoutResult.amountPaid : (amountPaid ? Number(amountPaid) : total)}
-          changeAmount={lastCheckoutResult ? lastCheckoutResult.changeGiven : (amountPaid ? Math.max(0, Number(amountPaid) - total) : 0)}
-          mpesaCode={lastCheckoutResult?.mpesaCode || ""}
-          branchCode={activeBranchCode}
-          qrUrl={(lastCheckoutResult as any)?.qrUrl || (activeEtims as any)?.qr_code_url || (activeEtims as any)?.qr_url}
-        />
       </div>
 
-      {/* Cash Checkout Modal */}
-      {showCashCheckoutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-card border border-border rounded-3xl p-6 shadow-2xl relative animate-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b pb-4 mb-4">
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-foreground">
-                  Cash Payment Prompt
-                </h3>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-1">
-                  Process cash drawer payment & receipt details
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowCashCheckoutModal(false);
-                  setLastCheckoutResult(null);
-                }}
-                className="size-8 rounded-full bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground transition-all font-bold grid place-items-center text-xs"
-              >
-                ✕
-              </button>
+      {/* Cart Checkout Sidebar */}
+      <aside className="w-80 md:w-96 bg-white border-l border-slate-200/90 flex flex-col h-full shrink-0 shadow-sm z-30">
+        {/* Sidebar Header */}
+        <div className="p-4 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/50">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
+              <ShoppingCart className="size-4" />
             </div>
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">Current Order</h3>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                {cart.length} {cart.length === 1 ? "Item" : "Items"}
+              </p>
+            </div>
+          </div>
+          {cart.length > 0 && (
+            <button
+              onClick={handleClearCart}
+              className="text-xs font-bold text-rose-500 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 className="size-3" />
+              Clear
+            </button>
+          )}
+        </div>
 
-            {/* Success state */}
-            {lastCheckoutResult ? (
-              <div className="space-y-6 text-center py-6 animate-in fade-in zoom-in duration-200">
-                <div className="size-16 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 grid place-items-center mx-auto mb-4 animate-bounce">
-                  <CheckCircle2 className="size-8" />
-                </div>
-                <h4 className="text-xl font-bold uppercase tracking-tight text-foreground">
-                  Checkout Complete!
-                </h4>
+        {/* Portion Shortage Warning in Cart */}
+        {hasPortionShortage && (
+          <div className="p-2.5 bg-rose-50 border-b border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0 text-rose-600" />
+            <span>Some items exceed kitchen portions / stock. Adjust quantity.</span>
+          </div>
+        )}
 
-                <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto">
-                  <div className="p-3 bg-muted/30 border border-border rounded-xl">
-                    <div className="text-[10px] uppercase font-bold text-muted-foreground">
-                      Amount Paid
-                    </div>
-                    <div className="text-lg font-extrabold text-foreground tabular-nums">
-                      KES {lastCheckoutResult.amountPaid.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-xl">
-                    <div className="text-[10px] uppercase font-bold text-emerald-500">
-                      Change Given
-                    </div>
-                    <div className="text-lg font-extrabold text-emerald-500 tabular-nums">
-                      KES {lastCheckoutResult.changeGiven.toLocaleString()}
-                    </div>
-                  </div>
-                </div>
+        {/* Cart Item List */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar">
+          {cart.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-slate-400 text-center p-6">
+              <ShoppingCart className="size-12 opacity-20 mb-3" />
+              <p className="font-bold text-sm text-slate-700 mb-1">Basket is Empty</p>
+              <p className="text-xs text-slate-400">Click products from the catalog to add items to this order.</p>
+            </div>
+          ) : (
+            cart.map((item) => {
+              const isItemOver =
+                item.product_type === "menu_item"
+                  ? (item.portions_available ?? 0) < item.quantity
+                  : !invSettings?.allow_negative_inventory && (item.stock_quantity ?? 0) < item.quantity;
 
-                {lastCheckoutResult.customerName && (
-                  <div className="text-xs text-muted-foreground font-semibold">
-                    Associated Customer: <span className="text-emerald-500 uppercase font-black">{lastCheckoutResult.customerName}</span>
-                  </div>
-                )}
-
-                {company?.link_cash_register && (
-                  <div className="p-3 bg-blue-500/5 border border-blue-500/10 rounded-xl max-w-sm mx-auto text-blue-500 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 animate-pulse">
-                    <span>⚡ [Cash Register Drawer Opened]</span>
-                  </div>
-                )}
-
-                <div className="flex gap-3 max-w-sm mx-auto pt-4 border-t">
-                  <button
-                    onClick={async () => {
-                      if (billRef.current) {
-                        await printElement(billRef.current);
-                      }
-                    }}
-                    className="flex-1 h-12 bg-muted hover:bg-muted/80 text-foreground font-bold uppercase rounded-xl text-xs transition-all border border-border"
-                  >
-                    Print Receipt
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowCashCheckoutModal(false);
-                      setLastCheckoutResult(null);
-                      executeClearCart();
-                    }}
-                    className="flex-1 h-12 bg-navy text-white hover:bg-navy/90 font-bold uppercase rounded-xl text-xs transition-all shadow-md"
-                  >
-                    New Sale
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Checkout Form state */
-              <div className="space-y-5">
-                {/* Amount Due Indicator */}
-                <div className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl border border-border">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Total Amount Due
-                  </span>
-                  <span className="text-2xl font-black text-foreground tabular-nums">
-                    KES {total.toLocaleString()}
-                  </span>
-                </div>
-
-                {/* Amount Paid Input */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest font-black text-muted-foreground ml-1">
-                    Amount Paid By Customer
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
-                      KES
-                    </span>
-                    <input
-                      type="number"
-                      required
-                      value={amountPaidInput}
-                      onChange={(e) => setAmountPaidInput(e.target.value)}
-                      className="w-full h-12 pl-12 pr-4 rounded-xl bg-background border border-border text-base font-extrabold tabular-nums outline-none focus:border-brass"
-                      placeholder="0.00"
+              return (
+                <div
+                  key={item.id}
+                  className={cn(
+                    "p-2.5 rounded-2xl border transition-all flex items-center gap-3 bg-white",
+                    isItemOver ? "border-rose-300 bg-rose-50/30" : "border-slate-200/80 shadow-2xs"
+                  )}
+                >
+                  <div className="size-11 rounded-xl bg-slate-50 border border-slate-200/80 overflow-hidden shrink-0">
+                    <ProductImage
+                      src={item.image_url || item.image}
+                      alt={item.name}
+                      categoryType={item.category_type}
+                      compact
                     />
                   </div>
-                </div>
 
-                {/* Change Given */}
-                <div className="flex items-center justify-between p-4 bg-emerald-500/5 rounded-2xl border border-emerald-500/10">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-                    Change to Return
-                  </span>
-                  <span className="text-xl font-black text-emerald-500 tabular-nums">
-                    KES {Math.max(0, Number(amountPaidInput || 0) - total).toLocaleString()}
-                  </span>
-                </div>
-
-                {/* Loyalty / Customer Linking (Optional) */}
-                <div className="space-y-2 border-t pt-4">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[10px] uppercase tracking-widest font-black text-muted-foreground ml-1">
-                      Associate Loyalty Customer (Optional)
-                    </label>
-                    {matchedCustomer && (
-                      <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                        Linked: {matchedCustomer.name}
+                  <div className="flex-1 min-w-0">
+                    <h5 className="font-bold text-xs text-slate-900 truncate">{item.name}</h5>
+                    <p className="text-[11px] font-bold text-indigo-600 tabular-nums">
+                      KES {(item.selling_price * item.quantity).toLocaleString()}
+                    </p>
+                    {isItemOver && (
+                      <span className="text-[10px] font-black text-rose-600 block mt-0.5">
+                        {item.product_type === "menu_item"
+                          ? `Max ${item.portions_available ?? 0} portions`
+                          : `Max ${item.stock_quantity ?? 0} units`}
                       </span>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    value={customerPhoneInput}
-                    onChange={(e) => setCustomerPhoneInput(e.target.value)}
-                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-xs outline-none focus:border-brass/40"
-                    placeholder="Enter phone number to earn points & print name..."
-                  />
-                  {customerPhoneInput && !matchedCustomer && (
-                    <p className="text-[10px] text-amber-500/80 font-semibold italic ml-1">
-                      No matching customer found with this phone number.
+
+                  {/* Quantity Controller */}
+                  <div className="flex items-center gap-1.5 bg-slate-100/90 rounded-xl p-1 border border-slate-200/70">
+                    <button
+                      onClick={() => updateQuantity(item.id, -1)}
+                      className="size-6 rounded-lg bg-white shadow-2xs hover:bg-slate-50 flex items-center justify-center text-slate-700 active:scale-95 cursor-pointer"
+                    >
+                      <Minus className="size-3" />
+                    </button>
+                    <span className="w-5 text-center text-xs font-bold text-slate-900 tabular-nums">
+                      {item.quantity}
+                    </span>
+                    <button
+                      onClick={() => updateQuantity(item.id, 1)}
+                      className="size-6 rounded-lg bg-white shadow-2xs hover:bg-slate-50 flex items-center justify-center text-slate-700 active:scale-95 cursor-pointer"
+                    >
+                      <Plus className="size-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Sidebar Summary & Payment Controls */}
+        <div className="p-4 border-t border-slate-200/90 bg-slate-50/60 space-y-3 shrink-0">
+          <div className="space-y-1.5 text-xs font-bold">
+            <div className="flex items-center justify-between text-slate-500">
+              <span>Subtotal</span>
+              <span className="tabular-nums text-slate-700">KES {subtotal.toLocaleString()}</span>
+            </div>
+            {company?.tax_rate ? (
+              <div className="flex items-center justify-between text-slate-500">
+                <span>Tax ({company.tax_rate}%)</span>
+                <span className="tabular-nums text-slate-700">KES {tax.toLocaleString()}</span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between text-base font-black text-slate-900 pt-1.5 border-t border-slate-200/80">
+              <span>Payable Total</span>
+              <span className="text-indigo-600 tabular-nums">KES {total.toLocaleString()}</span>
+            </div>
+          </div>
+
+          {/* Payment Method Action Buttons */}
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <button
+              disabled={cart.length === 0 || hasPortionShortage}
+              onClick={() => {
+                setCashTendered(total);
+                setShowCashCheckoutModal(true);
+              }}
+              className={cn(
+                "py-3 rounded-2xl font-black text-xs transition-all flex flex-col items-center justify-center gap-1 shadow-2xs cursor-pointer",
+                cart.length === 0 || hasPortionShortage
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : "bg-emerald-600 hover:bg-emerald-700 text-white active:scale-98 shadow-emerald-500/20"
+              )}
+            >
+              <Coins className="size-4" />
+              Cash
+            </button>
+
+            <button
+              disabled={cart.length === 0 || hasPortionShortage}
+              onClick={() => setShowMpesaModal(true)}
+              className={cn(
+                "py-3 rounded-2xl font-black text-xs transition-all flex flex-col items-center justify-center gap-1 shadow-2xs cursor-pointer",
+                cart.length === 0 || hasPortionShortage
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : "bg-emerald-800 hover:bg-emerald-900 text-white active:scale-98"
+              )}
+            >
+              <Smartphone className="size-4" />
+              M-Pesa
+            </button>
+
+            <button
+              disabled={cart.length === 0 || hasPortionShortage}
+              onClick={() => executeSale("credit", total)}
+              className={cn(
+                "py-3 rounded-2xl font-black text-xs transition-all flex flex-col items-center justify-center gap-1 shadow-2xs cursor-pointer",
+                cart.length === 0 || hasPortionShortage
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : "bg-slate-900 hover:bg-slate-800 text-white active:scale-98"
+              )}
+            >
+              <CreditCard className="size-4" />
+              Debt/Credit
+            </button>
+          </div>
+
+          {/* Last Completed Receipt Action */}
+          {lastCompletedBill && (
+            <button
+              onClick={handlePrintReceipt}
+              className="w-full py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-700 font-bold text-xs flex items-center justify-center gap-2 hover:bg-indigo-100 transition-colors cursor-pointer"
+            >
+              <Printer className="size-3.5" />
+              Print Receipt ({lastCompletedBill.billNumber})
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Cash Checkout Modal */}
+      {showCashCheckoutModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="font-black text-base text-slate-900">Cash Payment Checkout</h3>
+              <button onClick={() => setShowCashCheckoutModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500">Amount Due</span>
+              <span className="text-xl font-black text-indigo-600 tabular-nums">
+                KES {total.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700">Amount Tendered</label>
+              <input
+                type="number"
+                value={cashTendered || ""}
+                onChange={(e) => setCashTendered(Number(e.target.value))}
+                className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-2.5 text-lg font-black text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              />
+
+              {/* Quick Denomination Chips */}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[100, 200, 500, 1000, 2000].map((amt) => (
+                  <button
+                    key={amt}
+                    onClick={() => setCashTendered(amt)}
+                    className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    KES {amt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Change Calculation */}
+            <div className="p-3.5 bg-emerald-50/70 rounded-2xl border border-emerald-200 flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-800">Change Due</span>
+              <span className="text-lg font-black text-emerald-700 tabular-nums">
+                KES {Math.max(0, cashTendered - total).toLocaleString()}
+              </span>
+            </div>
+
+            <div className="flex gap-2.5 pt-2">
+              <button
+                onClick={() => setShowCashCheckoutModal(false)}
+                className="flex-1 py-2.5 rounded-2xl border border-slate-200 font-bold text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={isSubmitting || cashTendered < total}
+                onClick={() => executeSale("cash", cashTendered)}
+                className={cn(
+                  "flex-1 py-2.5 rounded-2xl font-black text-xs text-white transition-all shadow-md cursor-pointer",
+                  isSubmitting || cashTendered < total
+                    ? "bg-slate-300 text-slate-500 cursor-not-allowed"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                )}
+              >
+                {isSubmitting ? "Processing..." : "Complete & Print"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* M-Pesa Checkout Modal (STK Push + Received Payments) */}
+      {showMpesaModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-lg shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="size-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-black text-xs">
+                  M
+                </div>
+                <div>
+                  <h3 className="font-black text-base text-slate-900 leading-tight">M-Pesa Checkout</h3>
+                  <p className="text-[11px] font-medium text-slate-400">
+                    Send STK prompt or match a completed payment
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowMpesaModal(false);
+                  setActiveCheckoutReqId(null);
+                  setIsSubmitting(false);
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            {/* Mode Tabs */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setMpesaTab("stk")}
+                className={cn(
+                  "py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  mpesaTab === "stk"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
+                )}
+              >
+                <Smartphone className="size-3.5 text-emerald-600" />
+                <span>Send STK Push</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMpesaTab("received")}
+                className={cn(
+                  "py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  mpesaTab === "received"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
+                )}
+              >
+                <CheckCircle2 className="size-3.5 text-emerald-600" />
+                <span>Received Payments</span>
+              </button>
+            </div>
+
+            {/* Payable Total Bar */}
+            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500">Payable Total</span>
+              <span className="text-xl font-black text-emerald-700 tabular-nums">
+                KES {total.toLocaleString()}
+              </span>
+            </div>
+
+            {mpesaTab === "stk" ? (
+              activeCheckoutReqId ? (
+                <div className="p-5 bg-emerald-50/60 border border-emerald-200 rounded-2xl text-center space-y-3">
+                  <div className="size-11 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                    <Loader2 className="size-5 animate-spin" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-black text-slate-900">Waiting for Customer PIN...</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      STK prompt sent to <span className="font-bold text-slate-700">{mpesaPhone}</span>. Checking Daraja confirmation automatically.
                     </p>
-                  )}
-                  {matchedCustomer && (
-                    <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/10 text-[10px] font-medium leading-relaxed text-emerald-600 flex justify-between items-center animate-in slide-in-from-top-1">
-                      <span>Loyalty points balance:</span>
-                      <span className="font-extrabold">{matchedCustomer.loyalty_points} Points</span>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCheckoutReqId(null);
+                        setIsSubmitting(false);
+                        setMpesaTab("received");
+                      }}
+                      className="flex-1 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Check Received Payments
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCheckoutReqId(null);
+                        executeSale("mpesa", total);
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Complete Manually
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">Customer Phone Number</label>
+                    <input
+                      type="text"
+                      placeholder="07XXXXXXXX or 2547XXXXXXXX"
+                      value={mpesaPhone}
+                      onChange={(e) => setMpesaPhone(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div className="flex gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMpesaModal(false)}
+                      className="flex-1 py-2.5 rounded-2xl border border-slate-200 font-bold text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting || !mpesaPhone.trim()}
+                      onClick={async () => {
+                        try {
+                          setIsSubmitting(true);
+                          setCheckoutError(null);
+                          const stkRes = await triggerStkPush({
+                            phone: mpesaPhone,
+                            amount: total,
+                            reference: selectedTableNumber ? `TBL-${selectedTableNumber}` : "POS-ORDER",
+                          });
+                          if (stkRes?.CheckoutRequestID) {
+                            setActiveCheckoutReqId(stkRes.CheckoutRequestID);
+                          } else {
+                            await executeSale("mpesa", total);
+                          }
+                        } catch (err: any) {
+                          setCheckoutError(err?.response?.data?.error || err?.message || "M-Pesa prompt failed.");
+                          setIsSubmitting(false);
+                        }
+                      }}
+                      className={cn(
+                        "flex-1 py-2.5 rounded-2xl font-black text-xs text-white transition-all shadow-md cursor-pointer",
+                        isSubmitting || !mpesaPhone.trim()
+                          ? "bg-slate-300 text-slate-500 cursor-not-allowed"
+                          : "bg-emerald-700 hover:bg-emerald-800"
+                      )}
+                    >
+                      {isSubmitting ? "Prompting..." : "Send STK Push"}
+                    </button>
+                  </div>
+                </>
+              )
+            ) : (
+              <div className="space-y-3">
+                {/* Search & Refresh */}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search phone or M-Pesa receipt code..."
+                      value={mpesaSearch}
+                      onChange={(e) => setMpesaSearch(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => refetchMpesaTx()}
+                    disabled={fetchingMpesaTx}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    title="Refresh M-Pesa transactions"
+                  >
+                    <RefreshCw className={cn("size-3.5", fetchingMpesaTx && "animate-spin")} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+
+                {/* Completed Unlinked Transactions List */}
+                <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                  {loadingMpesaTx ? (
+                    <div className="py-10 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                      <Loader2 className="size-5 animate-spin text-emerald-600" />
+                      <span>Loading completed M-Pesa payments...</span>
                     </div>
+                  ) : completedMpesaTransactions.length === 0 ? (
+                    <div className="py-8 text-center bg-slate-50 rounded-2xl border border-slate-200/70 px-4">
+                      <CheckCircle2 className="size-7 text-slate-300 mx-auto mb-2" />
+                      <p className="text-xs font-bold text-slate-700">No unclaimed completed payments</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Verified M-Pesa receipts that have not been linked to an order will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    completedMpesaTransactions.map((tx: any) => {
+                      const txAmount = Number(tx.amount || 0);
+                      const isExactMatch = Math.abs(txAmount - total) < 0.01;
+                      const isInsufficient = txAmount + 0.01 < total;
+                      const isRowSubmitting = linkingTxId === tx.id && isSubmitting;
+                      return (
+                        <div
+                          key={tx.id}
+                          className={cn(
+                            "p-3 rounded-2xl border transition-all flex items-center justify-between gap-3",
+                            isExactMatch
+                              ? "bg-emerald-50/60 border-emerald-300"
+                              : "bg-white border-slate-200 hover:border-slate-300"
+                          )}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-black text-slate-900 font-mono">
+                                {tx.mpesa_receipt_number || tx.checkout_request_id?.slice(-10) || `MP-${tx.id}`}
+                              </span>
+                              {isExactMatch && (
+                                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                                  Exact Match
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium mt-0.5">
+                              <span className="flex items-center gap-1">
+                                <Phone className="size-3 text-slate-400" />
+                                {tx.phone_number}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Clock className="size-3 text-slate-400" />
+                                {tx.transaction_date || tx.created_on
+                                  ? new Date(tx.transaction_date || tx.created_on).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : "Recent"}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <div className="text-right">
+                              <div className="text-xs font-black text-slate-900 tabular-nums">
+                                KES {txAmount.toLocaleString()}
+                              </div>
+                              {isInsufficient && (
+                                <div className="text-[9px] font-bold text-amber-600">
+                                  Short by KES {(total - txAmount).toLocaleString()}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={async () => {
+                                setLinkingTxId(tx.id);
+                                await executeSale("mpesa", txAmount, tx.id);
+                              }}
+                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black shadow-2xs cursor-pointer disabled:opacity-50"
+                            >
+                              {isRowSubmitting ? "Linking..." : "Use & Complete"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
-                {/* Submit button */}
-                <button
-                  disabled={createSale.isPending || !amountPaidInput || Number(amountPaidInput) < total}
-                  onClick={handleConfirmCashCheckout}
-                  className="w-full h-12 mt-4 bg-navy text-white hover:bg-navy/95 font-bold uppercase rounded-xl text-xs tracking-widest transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-40"
-                >
-                  {createSale.isPending ? "Finalizing Checkout..." : "Confirm & Open Register Drawer"}
-                </button>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowMpesaModal(false)}
+                    className="w-full py-2.5 rounded-2xl border border-slate-200 font-bold text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1368,238 +1487,14 @@ function PosPage() {
       {showClearCartPinPad && (
         <PinPad
           title="Manager Override"
-          description="Enter manager PIN to clear POS basket"
-          correctPin={company?.manager_pin || "0000"}
-          onSuccess={executeClearCart}
-          onCancel={() => setShowClearCartPinPad(false)}
-        />
-      )}
-
-      {/* Delete Item PIN Pad Modal */}
-      {showDeletePinPad && (
-        <PinPad
-          title="Manager Override"
-          description="Enter manager PIN to delete item"
+          description="Enter manager PIN to void/clear active POS basket"
           correctPin={company?.manager_pin || "0000"}
           onSuccess={() => {
-            if (itemToDelete !== null) {
-              removeFromCart(itemToDelete);
-              setItemToDelete(null);
-            }
-            setShowDeletePinPad(false);
+            setCart([]);
+            setShowClearCartPinPad(false);
           }}
-          onCancel={() => {
-            setShowDeletePinPad(false);
-            setItemToDelete(null);
-          }}
+          onCancel={() => setShowClearCartPinPad(false)}
         />
-      )}
-
-      {/* M-Pesa Checkout Modal */}
-      {showMpesaCheckoutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-card border border-border rounded-3xl overflow-hidden shadow-2xl relative animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-            <div className="p-6 border-b border-border flex items-center justify-between bg-emerald-950/20">
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-emerald-500 flex items-center gap-2">
-                  <Smartphone className="size-4" /> M-Pesa Payment
-                </h3>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-1">
-                  Amount Due: <span className="font-bold text-foreground">KES {total.toLocaleString()}</span>
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowMpesaCheckoutModal(false);
-                  setIsMpesaWaiting(false);
-                  setCheckoutRequestId(null);
-                }}
-                className="size-8 rounded-full bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground transition-all font-bold grid place-items-center text-xs"
-              >
-                ✕
-              </button>
-            </div>
-
-            {lastCheckoutResult ? (
-              <div className="p-8 text-center animate-in fade-in zoom-in duration-200">
-                <div className="size-16 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 grid place-items-center mx-auto mb-4 animate-bounce">
-                  <CheckCircle2 className="size-8" />
-                </div>
-                <h4 className="text-xl font-bold uppercase tracking-tight text-foreground mb-4">
-                  Payment Successful!
-                </h4>
-
-                <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-4">
-                  <div className="p-3 bg-muted/30 border border-border rounded-xl">
-                    <div className="text-[10px] uppercase font-bold text-muted-foreground">Amount Paid</div>
-                    <div className="text-lg font-extrabold text-foreground tabular-nums">
-                      KES {lastCheckoutResult.amountPaid.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-xl">
-                    <div className="text-[10px] uppercase font-bold text-emerald-500">M-Pesa Code</div>
-                    <div className="text-base font-extrabold text-emerald-500 font-mono tracking-wider">
-                      {lastCheckoutResult.mpesaCode || "—"}
-                    </div>
-                  </div>
-                </div>
-
-                {lastCheckoutResult.customerName && (
-                  <div className="text-xs text-muted-foreground font-semibold mb-4">
-                    Customer: <span className="text-emerald-500 uppercase font-black">{lastCheckoutResult.customerName}</span>
-                  </div>
-                )}
-
-                <div className="flex gap-3 max-w-sm mx-auto pt-4 border-t">
-                  <button
-                    onClick={async () => {
-                      if (billRef.current) {
-                        await printElement(billRef.current);
-                      }
-                    }}
-                    className="flex-1 h-12 bg-muted hover:bg-muted/80 text-foreground font-bold uppercase rounded-xl text-xs transition-all border border-border flex items-center justify-center gap-2"
-                  >
-                    <Printer className="size-4" />
-                    Print Receipt
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowMpesaCheckoutModal(false);
-                      setLastCheckoutResult(null);
-                      executeClearCart();
-                    }}
-                    className="flex-1 h-12 bg-navy text-white hover:bg-navy/90 font-bold uppercase rounded-xl text-xs transition-all shadow-md"
-                  >
-                    New Sale
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="flex border-b border-border bg-muted/10">
-                  <button
-                    onClick={() => setMpesaActiveTab("stk")}
-                    className={cn(
-                      "flex-1 py-3 text-xs font-bold uppercase tracking-widest transition-colors border-b-2",
-                      mpesaActiveTab === "stk" ? "border-emerald-500 text-emerald-500" : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/30"
-                    )}
-                  >
-                    STK Push (Express)
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMpesaActiveTab("verify");
-                      refetchMpesaTxs();
-                    }}
-                    className={cn(
-                      "flex-1 py-3 text-xs font-bold uppercase tracking-widest transition-colors border-b-2",
-                      mpesaActiveTab === "verify" ? "border-emerald-500 text-emerald-500" : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/30"
-                    )}
-                  >
-                    Manual Verify (Paybill)
-                  </button>
-                </div>
-
-                <div className="p-6 overflow-y-auto">
-                  {mpesaActiveTab === "stk" ? (
-                    <div className="space-y-6">
-                      <div className="space-y-2">
-                        <label className="text-[10px] uppercase tracking-widest font-black text-muted-foreground">
-                          Customer M-Pesa Number
-                        </label>
-                        <div className="relative">
-                          <Smartphone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                          <input
-                            type="text"
-                            value={mpesaPhone}
-                            onChange={(e) => setMpesaPhone(e.target.value)}
-                            disabled={isMpesaWaiting}
-                            className="w-full h-12 pl-10 pr-4 rounded-xl bg-background border border-border text-sm font-medium outline-none focus:border-emerald-500 disabled:opacity-50"
-                            placeholder="e.g. 0712345678"
-                          />
-                        </div>
-                      </div>
-                      <button
-                        onClick={handleStkPush}
-                        disabled={isMpesaWaiting || !mpesaPhone}
-                        className={cn(
-                          "w-full h-12 rounded-xl text-white font-bold uppercase tracking-widest shadow-xl transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2",
-                          isMpesaWaiting ? "bg-emerald-600 animate-pulse" : "bg-emerald-600 hover:bg-emerald-700"
-                        )}
-                      >
-                        {isMpesaWaiting ? (
-                          <>
-                            <Loader2 className="size-4 animate-spin" />
-                            Awaiting Payment PIN...
-                          </>
-                        ) : (
-                          "Send Payment Prompt"
-                        )}
-                      </button>
-                      {isMpesaWaiting && (
-                        <p className="text-center text-[10px] text-muted-foreground font-medium uppercase tracking-widest animate-pulse">
-                          Customer is entering PIN on their phone
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground">
-                          Recent Transactions
-                        </p>
-                        <button 
-                          onClick={() => refetchMpesaTxs()}
-                          className="text-[10px] font-bold uppercase tracking-widest text-emerald-500 hover:text-emerald-400 flex items-center gap-1"
-                        >
-                          <Loader2 className={cn("size-3", isFetchingMpesaTxs && "animate-spin")} />
-                          Refresh
-                        </button>
-                      </div>
-
-                      {isFetchingMpesaTxs && !mpesaTxData ? (
-                        <div className="py-8 flex justify-center">
-                          <Loader2 className="size-6 animate-spin text-emerald-500" />
-                        </div>
-                      ) : mpesaTxData?.results?.length === 0 ? (
-                        <div className="py-8 text-center border-2 border-dashed border-border rounded-xl">
-                          <p className="text-xs text-muted-foreground font-medium">No recent transactions found.</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {mpesaTxData?.results?.slice(0, 5).map((tx: any) => (
-                            <div key={tx.id} className="p-3 rounded-xl border border-border bg-muted/20 flex items-center justify-between">
-                              <div>
-                                <div className="flex items-center gap-2 mb-1">
-                                  <span className={cn("text-[8px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider", tx.status === 'SUCCESS' ? "bg-emerald-500/20 text-emerald-500" : "bg-amber-500/20 text-amber-500")}>
-                                    {tx.status}
-                                  </span>
-                                  <span className="text-xs font-mono font-bold text-foreground">
-                                    {tx.mpesa_receipt_number || "Pending"}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-muted-foreground font-medium">
-                                  {tx.phone_number} • KES {tx.amount}
-                                </div>
-                              </div>
-                              <button
-                                onClick={() => handleManualMpesaLink(tx)}
-                                disabled={tx.status !== 'SUCCESS'}
-                                className="h-8 px-3 rounded-lg bg-background border border-border text-[9px] font-bold uppercase tracking-widest text-foreground hover:border-emerald-500 hover:text-emerald-500 transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                              >
-                                Link & Complete
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
       )}
     </div>
   );

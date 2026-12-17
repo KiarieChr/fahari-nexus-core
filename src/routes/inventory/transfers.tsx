@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { 
-  ArrowRightLeft, 
-  Search, 
-  Filter, 
-  Truck, 
-  ArrowRight, 
+import {
+  ArrowRightLeft,
+  Search,
+  Filter,
+  Truck,
+  ArrowRight,
   ArrowLeft,
-  CheckCircle2, 
+  CheckCircle2,
   Clock,
   Plus,
   MoreVertical,
@@ -18,17 +18,16 @@ import {
   ArrowDownLeft,
   Calendar,
   History,
-  FileText
+  FileText,
+  TrendingUp,
+  AlertTriangle,
+  Zap,
+  BarChart3,
+  Boxes,
 } from "lucide-react";
 import { useTransfers, useMovements, useDispatchTransfer, useMovementAnalytics } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
-import { 
-  Card, 
-  CardContent, 
-  CardHeader, 
-  CardTitle, 
-  CardDescription 
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,15 +42,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { StockTransferRequestDialog } from "@/components/inventory/StockTransferRequestDialog";
-import { 
-  TrendingUp, 
-  AlertTriangle, 
-  Zap, 
-  ArrowUp, 
-  ArrowDown,
-  Activity,
-  BarChart3
-} from "lucide-react";
 
 export const Route = createFileRoute("/inventory/transfers")({
   component: StockTransfersPage,
@@ -79,11 +69,16 @@ function StockTransfersPage() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'COMPLETED': return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20';
-      case 'IN_TRANSIT': return 'text-blue-500 bg-blue-500/10 border-blue-500/20';
-      case 'PENDING': return 'text-amber-500 bg-amber-500/10 border-amber-500/20';
-      case 'CANCELLED': return 'text-rose-500 bg-rose-500/10 border-rose-500/20';
-      default: return 'text-slate-500 bg-slate-500/10 border-slate-500/20';
+      case "COMPLETED":
+        return "text-emerald-700 bg-emerald-50 border-emerald-200";
+      case "IN_TRANSIT":
+        return "text-blue-700 bg-blue-50 border-blue-200";
+      case "PENDING":
+        return "text-amber-800 bg-amber-50 border-amber-200";
+      case "CANCELLED":
+        return "text-rose-700 bg-rose-50 border-rose-200";
+      default:
+        return "text-slate-700 bg-slate-100 border-slate-200";
     }
   };
 
@@ -97,311 +92,316 @@ function StockTransfersPage() {
   };
 
   return (
-    <div className="flex-1 space-y-8 p-8 pt-6 bg-[#0A0D14] min-h-screen text-white">
+    <div className="p-4 sm:p-6 md:p-8 space-y-6 bg-[#f1f5f9] min-h-screen font-sans">
       {/* Header Area */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <h2 className="text-4xl font-display tracking-tight text-white flex items-center gap-4">
-            <div className="size-12 rounded-2xl bg-brass/10 border border-brass/20 flex items-center justify-center text-brass">
-               <ArrowRightLeft className="size-6" />
-            </div>
-            Stock Logistics
-          </h2>
-          <p className="text-muted-foreground uppercase tracking-[0.3em] text-[10px] font-bold">
-            Inter-Branch Transfers & Global Movement Ledger
+      <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              Stock Logistics &amp; Transfers
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Inter-Branch Logistics
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 font-medium mt-1">
+            Dispatch, receive, and track inventory movements across your branch network.
           </p>
         </div>
-        
-        <Button 
-          className="bg-brass text-navy font-bold uppercase tracking-widest text-[10px] h-11 px-6 hover:bg-brass-light transition-all shadow-lg shadow-brass/20"
+
+        <Button
+          className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs h-10 px-4 rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-2"
           onClick={() => setIsDialogOpen(true)}
         >
-          <Plus className="size-4 mr-2" />
-          Initiate Transfer
+          <Plus className="size-4" />
+          <span>Initiate Transfer</span>
         </Button>
       </div>
 
       <StockTransferRequestDialog open={isDialogOpen} onOpenChange={setIsDialogOpen} />
 
+      {/* Tabs Navigation */}
       <Tabs defaultValue="transfers" className="space-y-6" onValueChange={setActiveTab}>
-        <TabsList className="bg-white/5 border border-white/10 p-1 rounded-xl">
-          <TabsTrigger value="transfers" className="rounded-lg data-[state=active]:bg-brass data-[state=active]:text-navy text-[10px] uppercase font-bold tracking-widest px-6 py-2">
-            Active Transfers
-          </TabsTrigger>
-          <TabsTrigger value="ledger" className="rounded-lg data-[state=active]:bg-brass data-[state=active]:text-navy text-[10px] uppercase font-bold tracking-widest px-6 py-2">
-            Movement Ledger
-          </TabsTrigger>
-          <TabsTrigger value="insights" className="rounded-lg data-[state=active]:bg-brass data-[state=active]:text-navy text-[10px] uppercase font-bold tracking-widest px-6 py-2">
-            Movement Insights
-          </TabsTrigger>
-        </TabsList>
+        <div className="flex bg-white border border-slate-200/90 p-1 rounded-2xl shadow-2xs w-fit">
+          <TabsList className="bg-transparent gap-1 p-0 h-auto">
+            <TabsTrigger
+              value="transfers"
+              className="rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white text-xs font-bold px-4 py-2 text-slate-600 transition-all cursor-pointer"
+            >
+              Active Transfers ({transfers.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="ledger"
+              className="rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white text-xs font-bold px-4 py-2 text-slate-600 transition-all cursor-pointer"
+            >
+              Movement Ledger
+            </TabsTrigger>
+            <TabsTrigger
+              value="insights"
+              className="rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white text-xs font-bold px-4 py-2 text-slate-600 transition-all cursor-pointer"
+            >
+              Logistics Insights
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
-        <TabsContent value="transfers" className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-3">
-             {[
-               { label: "Pending Orders", value: transfers.filter((t:any) => t.status === 'PENDING').length, icon: Clock, color: "text-amber-500" },
-               { label: "In Transit", value: transfers.filter((t:any) => t.status === 'IN_TRANSIT').length, icon: Truck, color: "text-blue-500" },
-               { label: "Completed Today", value: transfers.filter((t:any) => t.status === 'COMPLETED').length, icon: CheckCircle2, color: "text-emerald-500" },
-             ].map((stat, i) => (
-               <Card key={i} className="bg-white/[0.02] border-white/5 group hover:border-white/10 transition-all">
-                 <CardContent className="p-6 flex items-center gap-4">
-                    <div className={cn("size-10 rounded-xl bg-white/5 flex items-center justify-center border border-white/5", stat.color)}>
-                       <stat.icon className="size-5" />
-                    </div>
-                    <div>
-                       <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{stat.label}</p>
-                       <h3 className="text-2xl font-display text-white">{stat.value}</h3>
-                    </div>
-                 </CardContent>
-               </Card>
-             ))}
+        {/* Tab 1: Active Transfers */}
+        <TabsContent value="transfers" className="space-y-6 mt-0">
+          <div className="grid gap-3.5 md:grid-cols-3">
+            {[
+              {
+                label: "Pending Approvals",
+                value: transfers.filter((t: any) => t.status === "PENDING").length,
+                icon: Clock,
+                color: "text-amber-600 bg-amber-50 border-amber-200",
+              },
+              {
+                label: "In Transit on Road",
+                value: transfers.filter((t: any) => t.status === "IN_TRANSIT").length,
+                icon: Truck,
+                color: "text-blue-600 bg-blue-50 border-blue-200",
+              },
+              {
+                label: "Completed Deliveries",
+                value: transfers.filter((t: any) => t.status === "COMPLETED").length,
+                icon: CheckCircle2,
+                color: "text-emerald-600 bg-emerald-50 border-emerald-200",
+              },
+            ].map((stat, i) => (
+              <div
+                key={i}
+                className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5"
+              >
+                <div
+                  className={cn(
+                    "size-10 rounded-xl flex items-center justify-center border shrink-0",
+                    stat.color
+                  )}
+                >
+                  <stat.icon className="size-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                    {stat.label}
+                  </span>
+                  <div className="text-xl font-black text-slate-900 mt-0.5">{stat.value}</div>
+                </div>
+              </div>
+            ))}
           </div>
 
-          <div className="rounded-3xl border border-white/5 bg-white/[0.02] overflow-hidden">
-             <Table>
-               <TableHeader className="bg-white/[0.02]">
-                 <TableRow className="border-white/5">
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Transfer Ref</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Logistics Route</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Volume</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Status</TableHead>
-                   <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold">Actions</TableHead>
-                 </TableRow>
-               </TableHeader>
-               <TableBody>
-                 {transfersLoading ? (
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-3.5 px-4 sm:px-6">Transfer Ref</th>
+                    <th className="py-3.5 px-4">Logistics Route</th>
+                    <th className="py-3.5 px-4">Volume</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 sm:px-6 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                  {transfersLoading ? (
                     Array.from({ length: 3 }).map((_, i) => (
-                      <TableRow key={i} className="border-white/5">
-                         <TableCell colSpan={5}><Skeleton className="h-12 w-full bg-white/5" /></TableCell>
-                      </TableRow>
+                      <tr key={i}>
+                        <td colSpan={5} className="py-6 px-6">
+                          <div className="animate-pulse h-6 bg-slate-100 rounded-lg w-full" />
+                        </td>
+                      </tr>
                     ))
-                 ) : transfers.map((transfer: any) => (
-                   <TableRow key={transfer.id} className="border-white/5 hover:bg-white/[0.02] transition-colors">
-                     <TableCell>
-                        <div className="flex flex-col">
-                           <span className="text-[11px] font-mono text-brass font-bold">{transfer.transfer_number}</span>
-                           <span className="text-[9px] text-muted-foreground uppercase font-bold tracking-tighter">
-                             {new Date(transfer.transfer_date).toLocaleDateString()}
-                           </span>
-                        </div>
-                     </TableCell>
-                     <TableCell>
-                        <div className="flex items-center gap-3">
-                           <div className="flex flex-col items-end">
-                              <span className="text-[10px] font-bold text-white">{transfer.from_branch_name}</span>
-                              <span className="text-[8px] text-muted-foreground uppercase">Source</span>
-                           </div>
-                           <ArrowRight className="size-3 text-brass" />
-                           <div className="flex flex-col items-start">
-                              <span className="text-[10px] font-bold text-white">{transfer.to_branch_name}</span>
-                              <span className="text-[8px] text-muted-foreground uppercase">Destination</span>
-                           </div>
-                        </div>
-                     </TableCell>
-                     <TableCell>
-                        <div className="flex flex-col">
-                           <span className="text-xs font-bold text-white">{transfer.total_quantity} Units</span>
-                           <span className="text-[9px] text-muted-foreground uppercase tracking-widest">{transfer.total_items} Items</span>
-                        </div>
-                     </TableCell>
-                     <TableCell>
-                        <Badge variant="outline" className={cn("text-[9px] font-bold px-2.5 py-0.5 rounded-full border-none", getStatusColor(transfer.status))}>
-                           {transfer.status_display}
-                        </Badge>
-                     </TableCell>
-                     <TableCell className="text-right">
-                        {transfer.status === 'APPROVED' ? (
-                          <Button 
-                            size="sm" 
-                            className="bg-brass text-navy text-[10px] font-bold uppercase h-8 px-4"
-                            onClick={() => handleDispatch(transfer.id)}
-                            disabled={dispatchMutation.isPending}
+                  ) : transfers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-16 text-center text-slate-400">
+                        <ArrowRightLeft className="size-8 mx-auto mb-2 opacity-30" />
+                        <span>No stock transfers recorded</span>
+                      </td>
+                    </tr>
+                  ) : (
+                    transfers.map((transfer: any) => (
+                      <tr key={transfer.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3.5 px-4 sm:px-6">
+                          <div>
+                            <span className="font-mono text-indigo-600 font-bold text-xs block">
+                              {transfer.transfer_number}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {new Date(transfer.transfer_date).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-800">{transfer.from_branch_name}</span>
+                            <ArrowRight className="size-3 text-slate-400" />
+                            <span className="font-semibold text-slate-800">{transfer.to_branch_name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div>
+                            <span className="font-bold text-slate-900 block">{transfer.total_quantity} Units</span>
+                            <span className="text-[10px] text-slate-400">{transfer.total_items} Items</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={cn(
+                              "inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border",
+                              getStatusColor(transfer.status)
+                            )}
                           >
-                             Dispatch
-                          </Button>
-                        ) : (
-                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreVertical className="size-4 text-muted-foreground" />
-                          </Button>
-                        )}
-                     </TableCell>
-                   </TableRow>
-                 ))}
-               </TableBody>
-             </Table>
+                            {transfer.status_display || transfer.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 sm:px-6 text-right">
+                          {transfer.status === "APPROVED" ? (
+                            <button
+                              onClick={() => handleDispatch(transfer.id)}
+                              disabled={dispatchMutation.isPending}
+                              className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+                            >
+                              Dispatch
+                            </button>
+                          ) : (
+                            <button className="p-1 text-slate-400 hover:text-slate-600">
+                              <MoreVertical className="size-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </TabsContent>
 
-        <TabsContent value="ledger" className="space-y-6">
-           <div className="rounded-3xl border border-white/5 bg-white/[0.02] overflow-hidden">
-             <Table>
-               <TableHeader className="bg-white/[0.02]">
-                 <TableRow className="border-white/5">
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Movement ID</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Entity & Batch</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Branch</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold">Type</TableHead>
-                   <TableHead className="text-[10px] uppercase tracking-widest font-bold text-right">Delta</TableHead>
-                 </TableRow>
-               </TableHeader>
-               <TableBody>
+        {/* Tab 2: Movement Ledger */}
+        <TabsContent value="ledger" className="space-y-6 mt-0">
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-3.5 px-4 sm:px-6">Movement ID</th>
+                    <th className="py-3.5 px-4">Product &amp; Batch</th>
+                    <th className="py-3.5 px-4">Branch</th>
+                    <th className="py-3.5 px-4">Movement Type</th>
+                    <th className="py-3.5 px-4 sm:px-6 text-right">Qty Delta</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {movementsLoading ? (
                     Array.from({ length: 5 }).map((_, i) => (
-                      <TableRow key={i} className="border-white/5">
-                         <TableCell colSpan={5}><Skeleton className="h-12 w-full bg-white/5" /></TableCell>
-                      </TableRow>
+                      <tr key={i}>
+                        <td colSpan={5} className="py-6 px-6">
+                          <div className="animate-pulse h-6 bg-slate-100 rounded-lg w-full" />
+                        </td>
+                      </tr>
                     ))
                   ) : movements.map((mov: any) => (
-                    <TableRow key={mov.id} className="border-white/5 hover:bg-white/[0.02] transition-colors">
-                      <TableCell>
-                         <span className="text-[11px] font-mono text-muted-foreground">{mov.movement_number}</span>
-                      </TableCell>
-                      <TableCell>
-                         <div className="flex flex-col">
-                            <span className="text-[11px] font-bold text-white">{mov.product_name}</span>
-                            <span className="text-[9px] text-brass/70 font-mono tracking-tighter">BATCH: {mov.batch_number || 'N/A'}</span>
-                         </div>
-                      </TableCell>
-                      <TableCell>
-                         <div className="flex items-center gap-1.5">
-                            <MapPin className="size-3 text-muted-foreground" />
-                            <span className="text-[10px] text-white font-medium">{mov.branch_name}</span>
-                         </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                           <div className={cn(
-                             "size-6 rounded-md flex items-center justify-center",
-                             mov.movement_type.includes('IN') || mov.movement_type === 'PURCHASE' ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
-                           )}>
-                              {mov.movement_type.includes('IN') || mov.movement_type === 'PURCHASE' ? <ArrowDownLeft className="size-3.5" /> : <ArrowUpRight className="size-3.5" />}
-                           </div>
-                           <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
-                             {mov.movement_type_display}
-                           </span>
+                    <tr key={mov.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-4 sm:px-6">
+                        <span className="font-mono text-indigo-600 font-semibold">{mov.movement_number}</span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div>
+                          <span className="font-bold text-slate-800 block">{mov.product_name}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            BATCH: {mov.batch_number || "N/A"}
+                          </span>
                         </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                         <span className={cn(
-                           "text-xs font-mono font-bold",
-                           mov.movement_type.includes('IN') || mov.movement_type === 'PURCHASE' ? "text-emerald-500" : "text-rose-500"
-                         )}>
-                            {mov.movement_type.includes('IN') || mov.movement_type === 'PURCHASE' ? '+' : '-'}{mov.quantity}
-                         </span>
-                      </TableCell>
-                    </TableRow>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="flex items-center gap-1 text-slate-600">
+                          <MapPin className="size-3 text-slate-400" />
+                          {mov.branch_name}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="text-slate-700 font-semibold text-[11px]">
+                          {mov.movement_type_display || mov.movement_type}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 sm:px-6 text-right">
+                        <span
+                          className={cn(
+                            "font-mono font-bold text-xs",
+                            mov.movement_type?.includes("IN") || mov.movement_type === "PURCHASE"
+                              ? "text-emerald-600"
+                              : "text-rose-600"
+                          )}
+                        >
+                          {mov.movement_type?.includes("IN") || mov.movement_type === "PURCHASE" ? "+" : "-"}
+                          {mov.quantity}
+                        </span>
+                      </td>
+                    </tr>
                   ))}
-               </TableBody>
-             </Table>
-           </div>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </TabsContent>
 
-        <TabsContent value="insights" className="space-y-8">
-           <div className="grid gap-6 md:grid-cols-3">
-              <Card className="bg-white/[0.02] border-white/5 overflow-hidden">
-                 <CardHeader className="p-6 border-b border-white/5 bg-white/[0.02]">
-                    <CardTitle className="text-xs font-bold uppercase tracking-widest text-brass flex items-center gap-2">
-                       <TrendingUp className="size-4" /> Movement Velocity
-                    </CardTitle>
-                 </CardHeader>
-                 <CardContent className="p-6 space-y-4">
-                    {analyticsData?.top_velocity_products.map((p: any, i: number) => (
-                      <div key={i} className="flex items-center justify-between group">
-                         <div className="flex items-center gap-3">
-                            <div className="size-8 rounded-lg bg-white/5 flex items-center justify-center text-[10px] font-bold text-muted-foreground group-hover:text-brass transition-colors">
-                               0{i+1}
-                            </div>
-                            <span className="text-xs font-medium text-white">{p.product__name}</span>
-                         </div>
-                         <div className="flex flex-col items-end">
-                            <span className="text-xs font-bold text-white">{p.total_moved}</span>
-                            <span className="text-[8px] text-muted-foreground uppercase tracking-widest">Units</span>
-                         </div>
-                      </div>
-                    ))}
-                 </CardContent>
-              </Card>
+        {/* Tab 3: Logistics Insights */}
+        <TabsContent value="insights" className="space-y-6 mt-0">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2 mb-4">
+                <TrendingUp className="size-4 text-indigo-600" />
+                Movement Velocity
+              </h3>
+              <div className="space-y-3">
+                {analyticsData?.top_velocity_products?.map((p: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 truncate max-w-[180px]">{p.product__name}</span>
+                    <span className="font-bold text-slate-900 tabular-nums">{p.total_moved} Units</span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-              <Card className="bg-white/[0.02] border-white/5 overflow-hidden">
-                 <CardHeader className="p-6 border-b border-white/5 bg-white/[0.02]">
-                    <CardTitle className="text-xs font-bold uppercase tracking-widest text-rose-500 flex items-center gap-2">
-                       <AlertTriangle className="size-4" /> Adjustment Risks
-                    </CardTitle>
-                 </CardHeader>
-                 <CardContent className="p-6 space-y-4">
-                    {analyticsData?.adjustment_risks.map((adj: any, i: number) => (
-                      <div key={i} className="flex items-center justify-between">
-                         <div className="flex items-center gap-3">
-                            <div className="size-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-500">
-                               <Zap className="size-4" />
-                            </div>
-                            <span className="text-xs font-medium text-white">{adj.movement_type}</span>
-                         </div>
-                         <div className="flex flex-col items-end">
-                            <span className="text-xs font-bold text-rose-500">-{adj.total_qty}</span>
-                            <span className="text-[8px] text-muted-foreground uppercase tracking-widest">Total Units</span>
-                         </div>
-                      </div>
-                    ))}
-                 </CardContent>
-              </Card>
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+              <h3 className="text-xs font-black uppercase tracking-wider text-rose-700 flex items-center gap-2 mb-4">
+                <AlertTriangle className="size-4 text-rose-600" />
+                Adjustment Risks
+              </h3>
+              <div className="space-y-3">
+                {analyticsData?.adjustment_risks?.map((adj: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 truncate">{adj.movement_type}</span>
+                    <span className="font-bold text-rose-600 tabular-nums">-{adj.total_qty} Units</span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-              <Card className="bg-white/[0.02] border-white/5 overflow-hidden">
-                 <CardHeader className="p-6 border-b border-white/5 bg-white/[0.02]">
-                    <CardTitle className="text-xs font-bold uppercase tracking-widest text-blue-500 flex items-center gap-2">
-                       <Activity className="size-4" /> Volume Split (30d)
-                    </CardTitle>
-                 </CardHeader>
-                 <CardContent className="p-6 space-y-4">
-                    {analyticsData?.volume_by_type.slice(0, 5).map((vol: any, i: number) => (
-                      <div key={i} className="space-y-2">
-                         <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest">
-                            <span className="text-white">{vol.movement_type}</span>
-                            <span className="text-muted-foreground">{vol.count} Trans.</span>
-                         </div>
-                         <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                            <div 
-                              className="h-full bg-blue-500 rounded-full" 
-                              style={{ width: `${Math.min(100, (vol.total_qty / 1000) * 100)}%` }} 
-                            />
-                         </div>
-                      </div>
-                    ))}
-                 </CardContent>
-              </Card>
-           </div>
-
-           <div className="grid gap-6 md:grid-cols-2">
-              <Card className="bg-white/[0.02] border-white/5 p-8 flex items-center gap-6 group hover:border-brass/20 transition-all">
-                 <div className="size-16 rounded-2xl bg-brass/10 border border-brass/20 flex items-center justify-center text-brass group-hover:scale-110 transition-transform">
-                    <BarChart3 className="size-8" />
-                 </div>
-                 <div className="space-y-1">
-                    <h4 className="text-xl font-display text-white">Efficiency Report</h4>
-                    <p className="text-xs text-muted-foreground max-w-[280px]">
-                       Analyze how quickly stock moves between branches to identify underperforming locations.
-                    </p>
-                 </div>
-                 <Button variant="ghost" className="ml-auto group-hover:bg-brass group-hover:text-navy transition-colors">
-                    View <ChevronRight className="size-4 ml-2" />
-                 </Button>
-              </Card>
-
-              <Card className="bg-white/[0.02] border-white/5 p-8 flex items-center gap-6 group hover:border-emerald-500/20 transition-all">
-                 <div className="size-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 group-hover:scale-110 transition-transform">
-                    <CheckCircle2 className="size-8" />
-                 </div>
-                 <div className="space-y-1">
-                    <h4 className="text-xl font-display text-white">Loss Mitigation</h4>
-                    <p className="text-xs text-muted-foreground max-w-[280px]">
-                       Review damages and adjustments to implement preventive measures and reduce shrinkage.
-                    </p>
-                 </div>
-                 <Button variant="ghost" className="ml-auto group-hover:bg-emerald-500 group-hover:text-navy transition-colors">
-                    Analyze <ChevronRight className="size-4 ml-2" />
-                 </Button>
-              </Card>
-           </div>
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2 mb-4">
+                <BarChart3 className="size-4 text-emerald-600" />
+                Volume By Movement (30D)
+              </h3>
+              <div className="space-y-3">
+                {analyticsData?.volume_by_type?.slice(0, 5).map((vol: any, i: number) => (
+                  <div key={i} className="space-y-1">
+                    <div className="flex justify-between text-[11px] font-bold text-slate-700">
+                      <span>{vol.movement_type}</span>
+                      <span className="text-slate-400 font-medium">{vol.count} Trans.</span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-indigo-600 h-full rounded-full"
+                        style={{ width: `${Math.min(100, (vol.total_qty / 1000) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

@@ -1,3 +1,4 @@
+
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { EtimsConfig } from "@/api/integrations";
@@ -54,11 +55,23 @@ export interface Table {
   name: string;
   table_number: string;
   status: "available" | "occupied" | "billed" | "reserved" | "cleaning";
+  status_display?: string;
   capacity: number;
   assigned_pin: string;
+  current_pin?: string;
   x: number;
   y: number;
   current_total?: number;
+  active_session?: {
+    id: number;
+    session_number?: string;
+    opened_at?: string;
+    created_at?: string;
+    waiter_name?: string;
+    server_name?: string;
+    total_amount?: number;
+    status?: string;
+  } | null;
 }
 
 // Hooks
@@ -198,11 +211,12 @@ export const useDownloadTemplate = () => {
     },
   });
 };
-export const useBatches = () => {
+
+export const useBatches = (params?: any) => {
   return useQuery({
-    queryKey: ["batches"],
+    queryKey: ["batches", params],
     queryFn: async () => {
-      const response = await api.get("/api/v1/batches/");
+      const response = await api.get("/api/v1/batches/", { params });
       return response.data;
     },
   });
@@ -214,6 +228,16 @@ export const useBatchAnalytics = () => {
     queryFn: async () => {
       const response = await api.get("/api/v1/batches/analytics/");
       return response.data;
+    },
+  });
+};
+
+export const useProductStocks = (filters?: any) => {
+  return useQuery({
+    queryKey: ["product-stocks", filters],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/stock/", { params: filters });
+      return data;
     },
   });
 };
@@ -245,6 +269,7 @@ export const useRejectBatch = () => {
     },
   });
 };
+
 export const useTransfers = () => {
   return useQuery({
     queryKey: ["transfers"],
@@ -252,6 +277,7 @@ export const useTransfers = () => {
       const response = await api.get("/api/v1/transfers/");
       return response.data;
     },
+    enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
   });
 };
 
@@ -1322,19 +1348,24 @@ export const useMpesaTransactions = (params?: {
   checkout_request_id?: string;
   amount?: number;
   recent?: boolean;
+  status?: string;
+  unlinked?: boolean;
+  search?: string;
+  enabled?: boolean;
 }) => {
+  const { enabled = true, ...queryParams } = params || {};
   return useQuery<{ results: any[] }>({
-    queryKey: ["mpesa-transactions", params],
+    queryKey: ["mpesa-transactions", queryParams],
     queryFn: async () => {
-      const { data } = await api.get("/api/v2/integrations/mpesa-transactions/", { params });
+      const { data } = await api.get("/api/v2/integrations/mpesa-transactions/", { params: queryParams });
       // Normalize response (backend returns plain array)
       if (Array.isArray(data)) return { results: data };
       return data;
     },
-    enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token") && enabled,
     refetchInterval: (query) => {
       const results = query.state.data?.results || [];
-      if (params?.checkout_request_id) {
+      if (queryParams?.checkout_request_id) {
         const hasFinished = results.some(
           (t: any) => t.status === "SUCCESS" || t.status === "FAILED" || t.status === "CANCELLED"
         );
@@ -1342,6 +1373,19 @@ export const useMpesaTransactions = (params?: {
       }
       const isPending = results.some((t: any) => t.status === "PENDING");
       return isPending ? 3000 : false;
+    },
+  });
+};
+
+export const useLinkMpesaTransaction = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, sale_id }: { id: number; sale_id: number }) => {
+      const { data } = await api.post(`/api/v2/integrations/mpesa-transactions/${id}/link_sale/`, { sale_id });
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["mpesa-transactions"] });
     },
   });
 };
@@ -1864,6 +1908,22 @@ export const useLogActivity = () => {
     mutationFn: async (data: { action: string; details?: string; metadata?: any; target?: string }) => {
       const response = await api.post('/api/v1/audit-trail/', data);
       return response.data;
+    },
+  });
+};
+
+
+
+export const useDisposeBatch = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, disposals, expense_account_id }: { id: number, disposals: any[], expense_account_id?: number }) => {
+      const { data } = await api.post(`/api/v1/pos/product-batches/${id}/dispose/`, { disposals, expense_account_id });
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["product-stocks"] });
     },
   });
 };

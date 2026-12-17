@@ -1,272 +1,363 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronRight, Sparkles } from "lucide-react";
-import { FahariLogo } from "@/components/icons/FahariLogo";
+import {
+  ChevronRight,
+  ChevronDown,
+  Search,
+  LogOut,
+  Building2,
+  Shield,
+  Layers,
+  Sparkles,
+} from "lucide-react";
 import { navSections, type NavSection } from "./nav-config";
 import { useThemeStore } from "@/store/theme";
-import { useCompany, useInventorySettings, useSystemVersion } from "@/lib/api-hooks";
+import { useCompany, useInventorySettings, useUserProfile } from "@/lib/api-hooks";
+import { WORKSPACES, getWorkspacePolicy, useWorkspaceStore, type WorkspaceId } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-function isSectionActive(section: NavSection, pathname: string) {
+
+function parseChildSearch(search?: string): Record<string, string> | undefined {
+  if (!search) return undefined;
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const obj: Record<string, string> = {};
+  params.forEach((v, k) => {
+    obj[k] = v;
+  });
+  return Object.keys(obj).length ? obj : undefined;
+}
+
+function isChildActive(
+  child: { to: string; search?: string },
+  pathname: string,
+  searchStr: string
+) {
+  if (pathname !== child.to) return false;
+  if (!child.search) return true;
+  const expected = new URLSearchParams(child.search.startsWith("?") ? child.search.slice(1) : child.search);
+  const actual = new URLSearchParams(searchStr.startsWith("?") ? searchStr.slice(1) : searchStr);
+  if (child.to === "/settings" && !actual.get("tab")) {
+    actual.set("tab", "account");
+  }
+  for (const [key, val] of expected.entries()) {
+    if (actual.get(key) !== val) return false;
+  }
+  return true;
+}
+
+function isSectionActive(section: NavSection, pathname: string, searchStr: string) {
   if (section.to && pathname === section.to) return true;
-  if (section.children?.some((c) => pathname.startsWith(c.to))) return true;
+  if (section.children?.some((c) => isChildActive(c, pathname, searchStr) || (c.to !== "/settings" && pathname.startsWith(c.to)))) {
+    return true;
+  }
   if (section.to && section.to !== "/" && pathname.startsWith(section.to)) return true;
   return false;
 }
 
 export function AppSidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr || "" });
   const collapsed = useThemeStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useThemeStore((s) => s.toggleSidebar);
   const { data: company } = useCompany();
   const { data: settings } = useInventorySettings();
-  const { data: verData } = useSystemVersion();
-  const backendVersion = verData?.version;
-  const frontendVersion = "1.5.3";
-  const isSynced = backendVersion === frontendVersion;
+  const { data: profile } = useUserProfile();
+  const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
+  const setSelectedWorkspace = useWorkspaceStore((s) => s.setSelectedWorkspace);
 
-  // Filter navigation based on enabled company modules
-  const filteredNav = useMemo(
-    () =>
-      navSections
-        .filter((section) => {
-          if (section.id === "pos") return company?.enable_retail_mode || company?.enable_wholesale_mode;
-          if (section.id === "restaurant-pro") return company?.enable_restaurant_mode;
-          if (section.id === "bar-pro") return company?.enable_bar_mode;
-          if (section.id === "hr") return company?.enable_hr_module;
-          if (section.id === "accommodation") return company?.enable_accommodation_module;
-          return true;
-        })
-        .map((section) => {
-          if (section.id === "inventory" && !company?.enable_restaurant_mode && !company?.enable_bar_mode) {
-            return {
-              ...section,
-              children: section.children?.filter((child) => child.id !== "recipes"),
-            };
-          }
-          if (section.id === "purchases" && (settings?.enable_simple_stockin ?? true)) {
-            return {
-              ...section,
-              children: section.children?.filter(
-                (child) => !["rfq", "grn", "inspection"].includes(child.id || ""),
-              ),
-            };
-          }
-          return section;
-        }),
-    [company, settings],
-  );
-
-  const initial = useMemo(
-    () => filteredNav.find((s) => s.children && isSectionActive(s, pathname))?.id ?? null,
-    [filteredNav, pathname],
-  );
-
-  const [openId, setOpenId] = useState<string | null>(initial);
-
+  const [searchQuery, setSearchQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
-    const active = filteredNav.find((s) => s.children && isSectionActive(s, pathname));
-    if (active) setOpenId(active.id);
-  }, [pathname, filteredNav]);
+    if (profile) {
+      setUser(profile);
+    } else {
+      const savedUser = localStorage.getItem("fahari-user");
+      if (savedUser) setUser(JSON.parse(savedUser));
+    }
+  }, [profile]);
+
+  const activeProfile = profile || user;
+  const policy = useMemo(
+    () => getWorkspacePolicy(activeProfile, selectedWorkspace),
+    [activeProfile, selectedWorkspace]
+  );
+
+  const filteredNav = useMemo(() => {
+    return navSections
+      .filter((section) => {
+        if (section.id === "pos") return company?.enable_retail_mode || company?.enable_wholesale_mode;
+        if (section.id === "restaurant-pro") return company?.enable_restaurant_mode;
+        if (section.id === "bar-pro") return company?.enable_bar_mode;
+        if (section.id === "hr") return company?.enable_hr_module;
+        if (section.id === "accommodation") return company?.enable_accommodation_module;
+        return true;
+      })
+      .filter((section) => {
+        if (policy.isUnrestricted) return true;
+        return policy.allowedSections.has(section.id);
+      })
+      .map((section) => {
+        let nextChildren = section.children;
+        if (nextChildren && !policy.isUnrestricted) {
+          const allow = policy.childAllowlist[section.id];
+          if (allow && allow !== "*") {
+            nextChildren = nextChildren.filter((c) => {
+              const keyMatch = c.id ? allow.has(c.id) : false;
+              const pathMatch = allow.has(c.to);
+              // Keep Profile & Preferences for all users when settings is restricted to "/settings"
+              if (section.id === "settings" && c.to === "/settings") {
+                return c.search === "?tab=account" || !c.search;
+              }
+              return keyMatch || pathMatch;
+            });
+          }
+        }
+        if (section.id === "inventory" && !company?.enable_restaurant_mode && !company?.enable_bar_mode) {
+          nextChildren = nextChildren?.filter((child) => child.id !== "recipes");
+        }
+        if (section.id === "purchases" && (settings?.enable_simple_stockin ?? true)) {
+          nextChildren = nextChildren?.filter(
+            (child) => !["rfq", "grn", "inspection"].includes(child.id || "")
+          );
+        }
+        return nextChildren === section.children ? section : { ...section, children: nextChildren };
+      })
+      .filter((section) => {
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        const matchesSection = section.label.toLowerCase().includes(q);
+        const matchesChildren = section.children?.some((c) => c.label.toLowerCase().includes(q));
+        return matchesSection || matchesChildren;
+      });
+  }, [company, settings, searchQuery, policy]);
 
   useEffect(() => {
-    const savedUser = localStorage.getItem("fahari-user");
-    if (savedUser) setUser(JSON.parse(savedUser));
-  }, []);
+    const active = filteredNav.find((s) => s.children && isSectionActive(s, pathname, searchStr));
+    if (active) setOpenId(active.id);
+  }, [pathname, searchStr, filteredNav]);
 
   const handleLogout = () => {
-    import("@/lib/api").then(({ clearAuthData }) => {
-      clearAuthData();
-      window.location.href = "/login";
-    });
+    localStorage.removeItem("fahari-token");
+    localStorage.removeItem("fahari-user");
+    window.location.href = "/login";
   };
 
   return (
     <aside
       className={cn(
-        "shrink-0 sticky top-0 h-dvh flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-300 ease-out z-50",
-        collapsed ? "w-[76px]" : "w-72",
+        "shrink-0 sticky top-0 h-dvh flex flex-col bg-[#0b132b] text-slate-200 border-r border-slate-800/80 transition-all duration-300 ease-in-out z-40 select-none",
+        collapsed ? "w-[76px]" : "w-64"
       )}
     >
-      {/* Brand */}
-      <div className="px-5 py-6 border-b border-sidebar-border/60 flex items-center gap-3">
-        <div className="size-9 shrink-0 rounded-md bg-[#111] grid place-items-center shadow-lg shadow-black/30 ring-1 ring-border/40">
-          <FahariLogo className="size-6 text-white" />
+      {/* Brand Header */}
+      <div className="h-16 px-4 border-b border-white/10 flex items-center gap-3">
+        <div className="size-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 shrink-0">
+          <Layers className="size-5" />
         </div>
         {!collapsed && (
-          <div className="min-w-0">
-            <div className="font-display text-brass-light text-base tracking-[0.18em] uppercase truncate">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm font-black text-white tracking-wider uppercase truncate">
               Fahari Nexus
-            </div>
-            <div className="text-[10px] text-sidebar-foreground/50 tracking-[0.25em] uppercase truncate">
-              Enterprise Suite
-            </div>
+            </h1>
+            <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest truncate">
+              Enterprise ERP
+            </p>
           </div>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 custom-scrollbar">
-        {filteredNav.map((section) => {
-          const Icon = section.icon;
-          const active = isSectionActive(section, pathname);
-          const hasChildren = !!section.children?.length;
-          const isOpen = openId === section.id && !collapsed;
-
-          if (!hasChildren) {
-            return (
-              <Link
-                key={section.id}
-                to={`${section.to!}${section.search || ""}`}
-                className={cn(
-                  "group flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-all relative",
-                  active
-                    ? "bg-sidebar-accent text-brass-light"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
-                )}
-              >
-                {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-brass" />
-                )}
-                <Icon className={cn("size-4 shrink-0", active && "text-brass")} />
-                {!collapsed && <span className="truncate font-medium">{section.label}</span>}
-              </Link>
-            );
-          }
-
-          const ButtonContent = (
+      {!collapsed && (
+        <div className="p-3 space-y-2.5 border-b border-white/5">
+          {/* Workspace Pill & Multi-Role Switcher */}
+          <div className="relative">
             <button
+              type="button"
               onClick={() => {
-                if (!collapsed) setOpenId(isOpen ? null : section.id);
+                if (policy.assignedWorkspaces.length > 1) {
+                  setWsMenuOpen((v) => !v);
+                }
               }}
               className={cn(
-                "w-full flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-all relative",
-                active
-                  ? "bg-sidebar-accent text-brass-light"
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                "w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white font-medium transition-colors",
+                policy.assignedWorkspaces.length > 1 && "hover:bg-white/[0.08] cursor-pointer"
               )}
             >
-              {active && (
-                <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-brass" />
-              )}
-              <Icon className={cn("size-4 shrink-0", active && "text-brass")} />
-              {!collapsed && (
-                <>
-                  <span className="truncate font-medium flex-1 text-left">{section.label}</span>
-                  <ChevronRight
-                    className={cn(
-                      "size-3.5 transition-transform text-sidebar-foreground/50",
-                      isOpen && "rotate-90 text-brass",
-                    )}
-                  />
-                </>
+              <div className="flex items-center gap-2 truncate">
+                <Shield className="size-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">
+                  {selectedWorkspace !== "merged" && policy.assignedWorkspaces.includes(selectedWorkspace)
+                    ? WORKSPACES[selectedWorkspace].label
+                    : policy.assignedWorkspaces.length > 1
+                    ? `Combined (${policy.assignedWorkspaces.length} Roles)`
+                    : WORKSPACES[policy.assignedWorkspaces[0]]?.label || "Workspace"}
+                </span>
+              </div>
+              {policy.assignedWorkspaces.length > 1 && (
+                <ChevronDown className={cn("size-3 text-slate-400 transition-transform", wsMenuOpen && "rotate-180")} />
               )}
             </button>
-          );
 
-          if (collapsed) {
+            {wsMenuOpen && policy.assignedWorkspaces.length > 1 && (
+              <div className="absolute left-0 right-0 mt-1.5 rounded-xl bg-white text-slate-900 shadow-2xl border border-slate-200 p-1.5 z-50 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWorkspace("merged");
+                    setWsMenuOpen(false);
+                  }}
+                  className={cn(
+                    "w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between cursor-pointer",
+                    selectedWorkspace === "merged"
+                      ? "bg-indigo-50 text-indigo-700"
+                      : "text-slate-700 hover:bg-slate-100"
+                  )}
+                >
+                  <span>Combined Workspace</span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
+                    All ({policy.assignedWorkspaces.length})
+                  </span>
+                </button>
+                <div className="border-t border-slate-100 my-1" />
+                {policy.assignedWorkspaces.map((wsId: WorkspaceId) => {
+                  const def = WORKSPACES[wsId];
+                  const activeWs = selectedWorkspace === wsId;
+                  return (
+                    <button
+                      key={wsId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedWorkspace(wsId);
+                        setWsMenuOpen(false);
+                      }}
+                      className={cn(
+                        "w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between cursor-pointer",
+                        activeWs ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
+                      )}
+                    >
+                      <span className="truncate">{def.label}</span>
+                      {activeWs && <span className="size-1.5 rounded-full bg-emerald-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Menu Search */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search menu..."
+              className="w-full h-8 rounded-lg bg-white/[0.03] border border-white/10 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-500 outline-none focus:bg-white/[0.08] focus:border-indigo-400/50 transition-all"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Navigation Links */}
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+        {filteredNav.map((section) => {
+          const Icon = section.icon;
+          const active = isSectionActive(section, pathname, searchStr);
+          const hasChildren = !!section.children?.length;
+          const isOpen = openId === section.id;
+
+          if (hasChildren) {
             return (
-              <DropdownMenu key={section.id}>
-                <DropdownMenuTrigger asChild>
-                  {ButtonContent}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="right" sideOffset={16} className="w-56 bg-sidebar border-sidebar-border text-sidebar-foreground">
-                  <DropdownMenuLabel className="text-xs text-brass uppercase tracking-widest">{section.label}</DropdownMenuLabel>
-                  <DropdownMenuSeparator className="bg-sidebar-border" />
-                  {section.children?.map((child) => (
-                    <DropdownMenuItem key={child.to} asChild className="cursor-pointer focus:bg-sidebar-accent focus:text-sidebar-foreground">
-                      <Link to={child.to}>
-                        {child.label}
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <div key={section.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setOpenId(isOpen ? null : section.id)}
+                  className={cn(
+                    "w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all",
+                    active
+                      ? "bg-indigo-600/20 text-white border-l-2 border-indigo-400 font-bold"
+                      : "text-slate-400 hover:text-white hover:bg-white/[0.05]"
+                  )}
+                >
+                  <div className="flex items-center gap-3 truncate">
+                    <Icon className={cn("size-4 shrink-0", active ? "text-indigo-400" : "text-slate-400")} />
+                    {!collapsed && <span className="truncate">{section.label}</span>}
+                  </div>
+                  {!collapsed && (
+                    <ChevronRight
+                      className={cn("size-3.5 text-slate-500 transition-transform", isOpen && "rotate-90")}
+                    />
+                  )}
+                </button>
+
+                {!collapsed && isOpen && (
+                  <div className="pl-9 pr-2 py-1 space-y-1">
+                    {section.children?.map((child) => {
+                      const childActive = isChildActive(child, pathname, searchStr);
+                      const searchObj = parseChildSearch(child.search);
+                      return (
+                        <Link
+                          key={`${child.to}${child.search || ""}`}
+                          to={child.to as any}
+                          search={searchObj as any}
+                          className={cn(
+                            "block px-2.5 py-1.5 rounded-lg text-xs transition-all",
+                            childActive
+                              ? "text-white font-bold bg-indigo-500/20 border-l-2 border-indigo-400"
+                              : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
+                          )}
+                        >
+                          {child.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           }
 
           return (
-            <div key={section.id}>
-              {ButtonContent}
-
-              {isOpen && section.children && (
-                <div className="mt-1 mb-2 ml-6 pl-3 border-l border-sidebar-border/60 space-y-0.5">
-                  {section.children.map((child) => {
-                    const childActive = pathname === child.to;
-                    return (
-                      <Link
-                        key={child.to}
-                        to={child.to}
-                        className={cn(
-                          "block rounded-md px-3 py-1.5 text-[13px] transition-colors",
-                          childActive
-                            ? "text-brass-light bg-sidebar-accent/70"
-                            : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/40",
-                        )}
-                      >
-                        {child.label}
-                      </Link>
-                    );
-                  })}
-                </div>
+            <Link
+              key={section.id}
+              to={section.to || "/"}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all",
+                active
+                  ? "bg-indigo-600/25 text-white border-l-2 border-indigo-400 font-bold shadow-xs"
+                  : "text-slate-400 hover:text-white hover:bg-white/[0.05]"
               )}
-            </div>
+            >
+              <Icon className={cn("size-4 shrink-0", active ? "text-indigo-400" : "text-slate-400")} />
+              {!collapsed && <span className="truncate">{section.label}</span>}
+            </Link>
           );
         })}
       </nav>
 
-      {/* Footer / user */}
-      <div className="px-3 py-4 border-t border-sidebar-border/60">
-        <div
-          onClick={handleLogout}
-          className={cn(
-            "flex items-center gap-3 rounded-md px-2 py-2 hover:bg-sidebar-accent/60 transition-colors cursor-pointer group",
-            collapsed && "justify-center",
-          )}
-        >
-          <div className="size-9 rounded-full bg-brass/15 border border-brass/40 grid place-items-center text-brass font-display text-sm group-hover:bg-brass group-hover:text-navy-deep transition-all">
-            {user?.full_name
-              ? user.full_name
-                  .split(" ")
-                  .map((n: string) => n[0])
-                  .join("")
-              : "UN"}
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium text-sidebar-foreground truncate">
-                {user?.full_name || "User Name"}
-              </div>
-              <div className="text-[10px] uppercase tracking-widest text-brass/70 truncate">
-                {user?.company || "Administrator"}
-              </div>
+      {/* Bottom Dock: User info & Red Logout Button */}
+      <div className="p-3 border-t border-white/10 space-y-2">
+        {!collapsed && user && (
+          <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white/[0.03]">
+            <div className="size-8 rounded-xl bg-indigo-600/30 text-indigo-300 font-bold text-xs flex items-center justify-center shrink-0">
+              {user.username ? user.username.substring(0, 2).toUpperCase() : "AD"}
             </div>
-          )}
-        </div>
-        {!collapsed && (
-          <div className="mt-3 pt-3 border-t border-sidebar-border/30 flex items-center justify-between text-[10px] font-mono text-sidebar-foreground/40">
-            <span className="uppercase tracking-wider">System Version</span>
-            <Link
-              to="/changelog"
-              className={cn(
-                "flex items-center gap-1.5 bg-sidebar-accent/50 px-2 py-0.5 rounded-full border border-sidebar-border/30 hover:border-brass/40 hover:text-brass/60 transition-colors"
-              )}
-            >
-              <span className={cn(
-                "size-1.5 rounded-full animate-pulse",
-                isSynced ? "bg-emerald-500" : "bg-amber-500"
-              )} />
-              <span className="text-sidebar-foreground/60">v{frontendVersion}</span>
-            </Link>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-white truncate">{user.username || "Administrator"}</p>
+              <p className="text-[10px] text-slate-400 truncate">{company?.name || "Active Tenant"}</p>
+            </div>
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-all cursor-pointer"
+        >
+          <LogOut className="size-4" />
+          {!collapsed && <span>Logout</span>}
+        </button>
       </div>
     </aside>
   );

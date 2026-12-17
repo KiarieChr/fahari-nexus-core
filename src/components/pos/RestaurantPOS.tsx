@@ -80,11 +80,11 @@ export const RestaurantPOS: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex h-screen bg-[#f1f5f9] overflow-hidden font-sans">
       {/* Sidebar Navigation */}
-      <aside className="w-20 flex flex-col items-center py-8 border-r bg-card/50 backdrop-blur-md z-30">
-        <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-primary-foreground shadow-glow mb-12">
-          <UtensilsCrossed className="w-6 h-6" />
+      <aside className="w-20 flex flex-col items-center py-6 border-r border-slate-200/90 bg-white z-30 shadow-2xs">
+        <div className="w-11 h-11 bg-slate-900 rounded-2xl flex items-center justify-center text-white shadow-sm mb-8">
+          <UtensilsCrossed className="w-5 h-5" />
         </div>
 
         <nav className="flex-1 flex flex-col gap-6">
@@ -161,21 +161,21 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
   <button
     onClick={onClick}
     className={cn(
-      "group relative flex flex-col items-center gap-1 p-3 rounded-2xl transition-all duration-300",
+      "group relative flex flex-col items-center gap-1 p-3 rounded-2xl transition-all duration-200 cursor-pointer",
       active
-        ? "bg-primary/10 text-primary"
-        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        ? "bg-indigo-50 text-indigo-600"
+        : "text-slate-400 hover:bg-slate-100 hover:text-slate-900",
     )}
   >
     {icon}
-    <span className="text-[10px] font-bold uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-opacity">
+    <span className="text-[10px] font-bold tracking-tight">
       {label}
     </span>
     {active && (
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-r-full shadow-[2px_0_8px_rgba(var(--primary),0.5)]" />
+      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-indigo-600 rounded-r-full" />
     )}
     {badge && (
-      <div className="absolute -top-1 -right-1 w-5 h-5 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center shadow-soft">
+      <div className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-rose-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
         {badge}
       </div>
     )}

@@ -6,16 +6,18 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  Zap,
+  Building2,
   Clock,
-  Users,
   Loader2,
   LogIn,
+  ArrowRight,
+  Sparkles,
   HelpCircle,
   UserPlus,
+  ArrowLeft,
+  CheckCircle2,
 } from "lucide-react";
 import { useLogin, useVerifyOTP, useMagicLink } from "@/lib/api-hooks";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/login")({
@@ -25,11 +27,13 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [otp, setOtp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [show2FA, setShow2FA] = useState(false);
   const [twoFactorData, setTwoFactorData] = useState<any>(null);
   const [isMagicLinkMode, setIsMagicLinkMode] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const navigate = useNavigate();
   const loginMutation = useLogin();
@@ -42,7 +46,7 @@ function LoginPage() {
     if (isMagicLinkMode) {
       magicLinkMutation.mutate(username, {
         onSuccess: () => {
-          toast.success("Magic link sent! Check your email.");
+          toast.success("Magic link sent! Check your email inbox.");
         },
         onError: () => {
           toast.error("Failed to send magic link.");
@@ -54,7 +58,7 @@ function LoginPage() {
     if (show2FA) {
       verifyMutation.mutate(
         {
-          user_id: twoFactorData.user_id,
+          user_id: twoFactorData?.user_id,
           otp_code: otp,
         },
         {
@@ -62,14 +66,14 @@ function LoginPage() {
             toast.success("Login successful!");
             navigate({ to: "/" });
           },
-        },
+        }
       );
     } else {
       loginMutation.mutate(
         { username, password },
         {
           onSuccess: (data) => {
-            if (data.two_factor_required) {
+            if (data?.two_factor_required) {
               setTwoFactorData(data);
               setShow2FA(true);
               toast.info("Verification code sent to your email");
@@ -78,7 +82,7 @@ function LoginPage() {
               navigate({ to: "/" });
             }
           },
-        },
+        }
       );
     }
   };
@@ -89,207 +93,299 @@ function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#f0f2f5] overflow-hidden font-inter">
-      {/* Left Side - Login Card */}
-      <div className="flex items-center justify-center p-6 z-10 relative">
-        <div className="w-full max-w-[420px] bg-white rounded-[2rem] shadow-2xl shadow-navy/10 overflow-hidden flex flex-col transform transition-all duration-500 hover:shadow-navy/20">
-          {/* Card Header */}
-          <div className="bg-navy-deep p-10 text-center space-y-4 relative overflow-hidden">
-            <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]" />
-            <div className="relative inline-flex items-center justify-center size-14 rounded-2xl bg-white/10 border border-white/20 text-white mb-2">
-              <Lock className="size-7" />
-            </div>
-            <div className="relative">
-              <h1 className="text-3xl font-display text-white tracking-tight">
-                {show2FA ? "Security Check" : isMagicLinkMode ? "Magic Login" : "Welcome Back"}
-              </h1>
-              <p className="text-white/60 text-sm mt-1">
-                {show2FA
-                  ? "Enter the code sent to your email"
-                  : isMagicLinkMode
-                    ? "Get a login link via email"
-                    : "Sign in to continue"}
-              </p>
+    <div className="min-h-screen w-full bg-[#edf1f9] flex items-center justify-center p-4 sm:p-6 md:p-8 lg:p-10 font-sans">
+      <div className="w-full max-w-4xl lg:max-w-5xl bg-white rounded-3xl md:rounded-[32px] shadow-[0_25px_70px_-15px_rgba(26,38,102,0.22)] border border-slate-200/80 overflow-hidden grid grid-cols-1 md:grid-cols-2 min-h-[580px]">
+        {/* Left Column: Ambient Enterprise Identity & Fahari Platform Branding */}
+        <div
+          className="relative overflow-hidden flex flex-col justify-between p-8 sm:p-10 lg:p-12 text-white min-h-[380px] md:min-h-full"
+          style={{
+            backgroundImage: `url('/assets/images/nexus-bg.jpg'), url('/assets/images/classroom-bg.jpg')`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        >
+          {/* Luminous Deep Navy & Indigo Gradient Overlay */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                "linear-gradient(145deg, rgba(16, 26, 86, 0.94) 0%, rgba(26, 38, 115, 0.90) 50%, rgba(10, 16, 54, 0.96) 100%)",
+            }}
+          />
+
+          {/* Top Section: Fahari Nexus Brand Identity */}
+          <div className="relative z-10">
+            <div className="flex items-center gap-3">
+              {!logoFailed ? (
+                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white p-2 shadow-md border border-white/40 flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src="/assets/images/fahari-logo.png"
+                    alt="Fahari Nexus"
+                    className="w-full h-full object-contain"
+                    onError={() => setLogoFailed(true)}
+                  />
+                </div>
+              ) : (
+                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-lg flex items-center justify-center shrink-0 text-white">
+                  <Building2 className="w-6 h-6 text-white" />
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <h2
+                  className="font-bold uppercase !text-white leading-normal drop-shadow-sm whitespace-nowrap truncate"
+                  style={{
+                    color: "#ffffff",
+                    fontSize: "clamp(0.85rem, 1.25vw, 1.1rem)",
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  FAHARI NEXUS
+                </h2>
+                <p
+                  className="text-xs font-medium tracking-normal whitespace-nowrap truncate mt-0.5"
+                  style={{ color: "rgba(255, 255, 255, 0.85)" }}
+                >
+                  Your Business Operating System
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* Form Body */}
-          <div className="p-10 pt-12 flex-1 flex flex-col">
-            <form onSubmit={handleSubmit} className="space-y-7">
+          {/* Bottom Section: Enterprise Suite Glassmorphic Card */}
+          <div className="relative z-10 mt-10">
+            <div
+              className="rounded-2xl p-5 sm:p-6 shadow-xl transition-all"
+              style={{
+                background: "rgba(255, 255, 255, 0.12)",
+                backdropFilter: "blur(16px)",
+                WebkitBackdropFilter: "blur(16px)",
+                border: "1px solid rgba(255, 255, 255, 0.22)",
+                boxShadow: "0 8px 32px 0 rgba(0, 0, 0, 0.25)",
+              }}
+            >
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="w-8 h-8 rounded-lg bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                </div>
+                <h3
+                  className="text-lg sm:text-xl font-bold !text-white tracking-tight"
+                  style={{ color: "#ffffff" }}
+                >
+                  Unified Enterprise ERP
+                </h3>
+              </div>
+              <p
+                className="text-xs sm:text-sm leading-relaxed font-normal"
+                style={{ color: "rgba(255, 255, 255, 0.88)" }}
+              >
+                An all-in-one business operations platform empowering enterprises to manage commerce, inventory, finances, payroll, and branches through one connected ecosystem.
+              </p>
+
+              <div className="mt-4 pt-3 border-t border-white/15 flex items-center gap-4 text-[11px] font-medium text-white/80">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Bank-grade security
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> 24/7 High availability
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Clean White Sign-In Form */}
+        <div className="bg-white p-6 sm:p-8 md:p-10 lg:p-12 flex flex-col justify-between h-full">
+          <div className="space-y-6">
+            {/* Header */}
+            <div className="space-y-1">
+              <h1 className="text-2xl sm:text-3xl font-bold text-navy-deep tracking-tight">
+                {show2FA ? "Security Check" : isMagicLinkMode ? "Magic Login" : "Sign In"}
+              </h1>
+              <p className="text-sm text-slate-500">
+                {show2FA
+                  ? "Enter the 6-digit verification code sent to your email"
+                  : isMagicLinkMode
+                  ? "Enter your email to receive an instant access link"
+                  : "Welcome back to the portal"}
+              </p>
+            </div>
+
+            {/* Error Feedback */}
+            {(loginMutation.isError || verifyMutation.isError || magicLinkMutation.isError) && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs sm:text-sm flex items-center gap-2.5 animate-shake">
+                <div className="size-2 rounded-full bg-red-500 shrink-0 shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
+                <span>
+                  {show2FA
+                    ? "Invalid verification code. Please check and retry."
+                    : isMagicLinkMode
+                    ? "Could not send magic link. Please check your email."
+                    : "Invalid credentials. Please verify your user ID and password."}
+                </span>
+              </div>
+            )}
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-5">
               {!show2FA ? (
                 <>
-                  {/* Username field */}
-                  <div className="space-y-3">
-                    <label className="text-[13px] font-semibold text-navy/70 flex items-center gap-2.5 px-1">
-                      <User className="size-4 text-navy/40" />{" "}
-                      {isMagicLinkMode ? "Email Address" : "User ID/Email"}
+                  {/* Username / Email */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-slate-400" />
+                      {isMagicLinkMode ? "Email Address" : "Email / Username"}
                     </label>
                     <div className="relative group">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-navy/20 group-focus-within:text-navy/50 transition-colors">
-                        <LogIn className="size-4 rotate-180" />
-                      </div>
                       <input
-                        type="text"
+                        type={isMagicLinkMode ? "email" : "text"}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        className="w-full h-14 bg-white border-2 border-[#e1e5ee] rounded-2xl pl-12 pr-4 text-navy font-medium outline-none focus:border-navy focus:ring-4 focus:ring-navy/5 transition-all placeholder:text-navy/20 placeholder:font-normal"
-                        placeholder={isMagicLinkMode ? "ENTER YOUR EMAIL" : "ENTER YOUR ID"}
+                        placeholder={isMagicLinkMode ? "name@company.com" : "admin or name@company.com"}
                         required
+                        className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-navy-deep focus:ring-2 focus:ring-navy-deep/10 transition-all font-medium"
                       />
                     </div>
                   </div>
 
+                  {/* Password */}
                   {!isMagicLinkMode && (
-                    <div className="space-y-3">
-                      <label className="text-[13px] font-semibold text-navy/70 flex items-center gap-2.5 px-1">
-                        <Lock className="size-4 text-navy/40" /> Password
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-slate-400" />
+                        Password
                       </label>
                       <div className="relative group">
-                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-navy/20 group-focus-within:text-navy/50 transition-colors">
-                          <ShieldCheck className="size-4" />
-                        </div>
                         <input
                           type={showPassword ? "text" : "password"}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          className="w-full h-14 bg-white border-2 border-[#e1e5ee] rounded-2xl pl-12 pr-12 text-navy font-medium outline-none focus:border-navy focus:ring-4 focus:ring-navy/5 transition-all placeholder:text-navy/20 placeholder:font-normal"
                           placeholder="••••••••"
                           required
+                          className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl pl-3.5 pr-10 text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-navy-deep focus:ring-2 focus:ring-navy-deep/10 transition-all font-medium"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-4 top-1/2 -translate-y-1/2 text-navy/20 hover:text-navy transition-colors p-1"
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-0.5"
+                          tabIndex={-1}
+                          title={showPassword ? "Hide password" : "Show password"}
                         >
-                          {showPassword ? (
-                            <EyeOff className="size-5" />
-                          ) : (
-                            <Eye className="size-5" />
-                          )}
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
                     </div>
                   )}
+
+                  {/* Inline Options: Remember Me & Forgot Password */}
+                  {!isMagicLinkMode && (
+                    <div className="flex items-center justify-between text-xs pt-0.5">
+                      <label className="flex items-center gap-2 text-slate-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={rememberMe}
+                          onChange={(e) => setRememberMe(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-navy-deep focus:ring-navy-deep/20 cursor-pointer"
+                        />
+                        <span>Remember me</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={toggleMagicLink}
+                        className="text-navy-deep font-semibold hover:text-navy hover:underline transition-colors"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
-                /* OTP Field */
+                /* 2FA OTP Code Input */
                 <div className="space-y-3">
-                  <label className="text-[13px] font-semibold text-navy/70 flex items-center gap-2.5 px-1">
-                    <Clock className="size-4 text-navy/40" /> 6-Digit Code
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    6-Digit Security Code
                   </label>
-                  <div className="relative group">
-                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-navy/20 group-focus-within:text-navy/50 transition-colors">
-                      <ShieldCheck className="size-4" />
-                    </div>
+                  <div className="relative">
                     <input
                       type="text"
                       maxLength={6}
                       value={otp}
                       onChange={(e) => setOtp(e.target.value)}
-                      className="w-full h-16 text-center text-3xl tracking-[1em] bg-white border-2 border-[#e1e5ee] rounded-2xl outline-none focus:border-navy focus:ring-4 focus:ring-navy/5 transition-all placeholder:text-navy/10 font-bold"
+                      className="w-full h-14 text-center text-2xl tracking-[0.6em] bg-slate-50 border border-slate-200 rounded-xl font-bold text-navy-deep outline-none focus:bg-white focus:border-navy-deep focus:ring-2 focus:ring-navy-deep/10 transition-all placeholder:text-slate-300"
                       placeholder="000000"
                       required
                       autoFocus
                     />
                   </div>
-                  <p className="text-[11px] text-center text-muted-foreground mt-2">
-                    Sent to:{" "}
-                    <span className="font-semibold text-navy">{twoFactorData?.email_mask}</span>
+                  <p className="text-xs text-center text-slate-500">
+                    Code sent to:{" "}
+                    <span className="font-semibold text-slate-700">
+                      {twoFactorData?.email_mask || "your registered email"}
+                    </span>
                   </p>
                 </div>
               )}
 
-              {(loginMutation.isError || verifyMutation.isError) && (
-                <div className="p-4 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm flex items-center gap-3 animate-shake">
-                  <div className="size-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
-                  {show2FA ? "Invalid OTP code." : "Invalid credentials."}
-                </div>
-              )}
-
-              <div className="flex flex-col gap-5 pt-2">
-                <button
-                  type="submit"
-                  disabled={
-                    loginMutation.isPending ||
-                    verifyMutation.isPending ||
-                    magicLinkMutation.isPending
-                  }
-                  className="w-full h-16 bg-navy-deep text-white font-display font-bold tracking-widest rounded-2xl shadow-xl shadow-navy/20 hover:shadow-navy/40 hover:-translate-y-1 transition-all active:translate-y-0 disabled:opacity-50 disabled:translate-y-0 flex items-center justify-center gap-3 group"
-                >
-                  {loginMutation.isPending ||
+              {/* Submit CTA */}
+              <button
+                type="submit"
+                disabled={
+                  loginMutation.isPending ||
                   verifyMutation.isPending ||
-                  magicLinkMutation.isPending ? (
-                    <Loader2 className="size-5 animate-spin" />
-                  ) : (
-                    <>
-                      <LogIn className="size-5 group-hover:translate-x-1 transition-transform" />
-                      {show2FA ? "VERIFY CODE" : isMagicLinkMode ? "SEND LINK" : "LOGIN"}
-                    </>
-                  )}
-                </button>
+                  magicLinkMutation.isPending
+                }
+                className="w-full h-11 bg-navy-deep hover:bg-navy text-white rounded-xl font-semibold text-sm shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:translate-y-0 disabled:shadow-none"
+              >
+                {loginMutation.isPending ||
+                verifyMutation.isPending ||
+                magicLinkMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <span>
+                      {show2FA
+                        ? "Verify Code"
+                        : isMagicLinkMode
+                        ? "Send Magic Link"
+                        : "Sign In"}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
 
-                <div className="flex flex-col items-center gap-4 text-sm">
+              {/* Auxiliary actions */}
+              <div className="flex flex-col items-center gap-2.5 pt-1 text-xs">
+                {isMagicLinkMode && (
                   <button
                     type="button"
-                    onClick={toggleMagicLink}
-                    className="text-navy/50 hover:text-navy transition-colors flex items-center gap-2 font-medium group"
+                    onClick={() => setIsMagicLinkMode(false)}
+                    className="text-slate-600 hover:text-navy-deep transition-colors flex items-center gap-1.5 font-medium"
                   >
-                    <HelpCircle className="size-4 group-hover:rotate-12 transition-transform" />
-                    {isMagicLinkMode ? "Back to Password Login" : "Forgot password / Magic Login?"}
+                    <ArrowLeft className="w-3.5 h-3.5" /> Back to password login
                   </button>
+                )}
+
+                <div className="text-slate-500 flex items-center gap-1.5">
+                  <span>Don't have an account?</span>
                   <Link
                     to="/register"
-                    className="text-navy hover:text-navy-deep transition-colors flex items-center gap-2 font-bold group"
+                    className="text-navy-deep font-bold hover:underline transition-colors"
                   >
-                    <UserPlus className="size-4 group-hover:scale-110 transition-transform" />{" "}
                     Create Account
                   </Link>
                 </div>
               </div>
             </form>
           </div>
-        </div>
-      </div>
 
-      {/* Right Side - Features Branding */}
-      <div className="hidden lg:flex flex-col justify-center p-20 bg-navy-deep relative overflow-hidden">
-        {/* Decorative Background Elements */}
-        <div className="absolute inset-0 opacity-[0.03] bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:24px_24px]" />
-        <div className="absolute top-0 right-0 size-[600px] bg-brass/5 blur-[120px] rounded-full -translate-y-1/2 translate-x-1/3" />
-        <div className="absolute bottom-0 left-0 size-[600px] bg-white/5 blur-[120px] rounded-full translate-y-1/2 -translate-x-1/3" />
-
-        <div className="relative space-y-16 max-w-2xl">
-          <div className="space-y-6 text-center lg:text-left">
-            <h2 className="text-6xl font-display text-white tracking-tighter leading-none">
-              Fahari <span className="text-brass-light">Nexus</span>
-            </h2>
-            <p className="text-xl text-white/50 font-serif italic max-w-lg leading-relaxed">
-              Your Business Operating System
+          {/* Footer Attribution */}
+          <div className="pt-6 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+            <p>
+              Powered by <span className="font-semibold text-slate-600">Royal Software Solutions</span>
             </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-6">
-            {[
-              { icon: ShieldCheck, title: "Secure", desc: "Bank-level encryption" },
-              { icon: Zap, title: "Fast", desc: "Lightning quick access" },
-              { icon: Clock, title: "24/7 Available", desc: "Access anytime, anywhere" },
-              { icon: Users, title: "Trusted", desc: "By thousands of users" },
-            ].map((feature, i) => (
-              <div
-                key={i}
-                className="p-8 rounded-3xl bg-white/[0.03] border border-white/10 backdrop-blur-sm space-y-4 group hover:bg-white/[0.06] hover:border-white/20 transition-all duration-500 cursor-default"
-              >
-                <div className="size-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-white group-hover:bg-white group-hover:text-navy-deep transition-all duration-500 shadow-xl shadow-black/20">
-                  <feature.icon className="size-7" />
-                </div>
-                <div className="space-y-1 text-center">
-                  <h3 className="text-white font-display text-lg tracking-wide">{feature.title}</h3>
-                  <p className="text-sm text-white/40 leading-relaxed font-serif italic">
-                    {feature.desc}
-                  </p>
-                </div>
-              </div>
-            ))}
+            <span className="text-[11px] text-slate-400">v2.5 Enterprise</span>
           </div>
         </div>
       </div>

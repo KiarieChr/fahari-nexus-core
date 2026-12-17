@@ -12,6 +12,8 @@ import {
   Building2,
   Utensils,
   Wine,
+  UserCheck,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -19,6 +21,7 @@ export interface NavChild {
   id?: string;
   label: string;
   to: string;
+  search?: string;
 }
 
 export interface NavSection {
@@ -56,6 +59,7 @@ export const navSections: NavSection[] = [
     children: [
       { label: "Overview", to: "/purchases/stock-in" },
       { label: "Suppliers", to: "/purchases/suppliers" },
+      { label: "Payment Vouchers", to: "/purchases/vouchers" },
       { label: "Purchase Orders", to: "/procurement/purchases" },
       { id: "rfq", label: "RFQ / Sourcing", to: "/procurement/rfq" },
       { id: "grn", label: "Goods Received (GRN)", to: "/procurement/grns" },
@@ -97,15 +101,39 @@ export const navSections: NavSection[] = [
     ],
   },
   { id: "logistics", label: "Logistics", icon: Truck, to: "/logistics" },
+  {
+    id: "financials",
+    label: "Financials",
+    icon: Receipt, // Using Receipt icon, can be Wallet or similar
+    children: [
+      { label: "Dashboard", to: "/financials" },
+      { label: "Chart of Accounts", to: "/financials/accounts" },
+      { label: "Utilities & Expenses", to: "/financials/expenses" },
+      { label: "Profit & Loss", to: "/financials/profit-and-loss" },
+      { label: "Balance Sheet", to: "/financials/balance-sheet" },
+      { label: "Ledger Report", to: "/financials/ledger" },
+    ],
+  },
   { id: "reports", label: "Reports", icon: BarChart3, to: "/reports" },
   { id: "company", label: "Company", icon: Building2, to: "/company" },
+  {
+    id: "access",
+    label: "Team & Access",
+    icon: UserCheck,
+    children: [
+      { label: "Staff & Users", to: "/settings/users" },
+      { label: "Roles & Permissions", to: "/settings/roles" },
+      { label: "Audit Trails", to: "/settings/audit" },
+    ],
+  },
   { 
     id: "settings", 
     label: "Settings", 
     icon: Settings,
     children: [
-      { label: "General Settings", to: "/settings" },
-      { label: "Audit Trails", to: "/settings/audit" },
+      { label: "Profile & Preferences", to: "/settings", search: "?tab=account" },
+      { label: "System Configuration", to: "/settings", search: "?tab=business" },
+      { label: "Financial GL Mapping", to: "/financials/settings" },
     ]
   },
 ];

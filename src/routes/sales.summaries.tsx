@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   FileText,
   Download,
   Filter,
   Calendar,
-  ChevronDown,
   Printer,
-  FileJson,
-  Table as TableIcon,
   Search,
-  LayoutGrid,
-  Rows,
+  RefreshCw,
+  DollarSign,
+  ShoppingCart,
+  Percent,
+  Layers,
 } from "lucide-react";
-import { useReports } from "@/lib/api-hooks";
+import { useSales, useBranches, useCompany } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/sales/summaries")({
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/sales/summaries")({
       { title: "Sales Summaries Report — Fahari Nexus" },
       {
         name: "description",
-        content: "Formal sales summary reporting with advanced filtering and export.",
+        content: "Formal sales summary reporting with mode restriction, grouping, and export.",
       },
     ],
   }),
@@ -31,256 +31,440 @@ export const Route = createFileRoute("/sales/summaries")({
 
 function SalesSummariesReportPage() {
   const [groupBy, setGroupBy] = useState<"day" | "category" | "payment">("day");
-  const { data: reportData, isLoading } = useReports({ type: "sales_summary" });
+  const [period, setPeriod] = useState<"today" | "week" | "month" | "all">("month");
+  const [branchFilter, setBranchFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const reportRows = reportData?.data || [];
+  const { data: salesData, isLoading, refetch, isFetching } = useSales();
+  const { data: branchesData } = useBranches();
+  const { data: company } = useCompany();
 
-  // Calculate Grand Totals
-  const totalRevenue = reportRows.reduce(
-    (acc: number, curr: any) => acc + (Number(curr.total_sales) || 0),
-    0,
-  );
-  const totalTransactions = reportRows.reduce(
-    (acc: number, curr: any) => acc + (curr.count || 0),
-    0,
-  );
+  const branches = useMemo(() => {
+    if (!branchesData) return [];
+    return Array.isArray(branchesData) ? branchesData : branchesData.results || [];
+  }, [branchesData]);
+
+  // 1. Apply strict active-mode restriction
+  const modeFilteredSales = useMemo(() => {
+    const raw = Array.isArray(salesData) ? salesData : salesData?.results || [];
+    if (!company) return raw;
+
+    const hasRetail = Boolean(company.enable_retail_mode || company.enable_wholesale_mode);
+    const hasRestaurant = Boolean(company.enable_restaurant_mode);
+    const hasBar = Boolean(company.enable_bar_mode);
+    const hasFoodBev = hasRestaurant || hasBar;
+
+    return raw.filter((s: any) => {
+      const hasTable = Boolean(s.table_number);
+      const isBar = s.order_type === "bar";
+      const hasMenuItems = (s.items || []).some(
+        (i: any) =>
+          i.product_type === "menu_item" ||
+          i.category_type === "restaurant" ||
+          i.category_type === "bar"
+      );
+      const isFoodBevSale = hasTable || isBar || hasMenuItems;
+
+      if (hasFoodBev && !hasRetail) return isFoodBevSale;
+      if (hasRetail && !hasFoodBev) return !isFoodBevSale;
+      if (!hasRestaurant && hasTable) return false;
+      if (!hasBar && isBar) return false;
+      return true;
+    });
+  }, [salesData, company]);
+
+  // 2. Apply period and branch filters
+  const scopedSales = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const weekAgo = startOfToday - 6 * 86400000;
+    const monthAgo = startOfToday - 29 * 86400000;
+
+    return modeFilteredSales.filter((s: any) => {
+      if (branchFilter !== "all" && String(s.branch || "") !== branchFilter) return false;
+      const dt = new Date(s.sale_date || s.created_on || s.created_at).getTime();
+      if (!isNaN(dt)) {
+        if (period === "today" && dt < startOfToday) return false;
+        if (period === "week" && dt < weekAgo) return false;
+        if (period === "month" && dt < monthAgo) return false;
+      }
+      return true;
+    });
+  }, [modeFilteredSales, branchFilter, period]);
+
+  // 3. Group rows dynamically by Day, Category, or Payment Method
+  const groupedRows = useMemo(() => {
+    const map = new Map<string, { dimension: string; count: number; revenue: number; tax: number }>();
+
+    scopedSales.forEach((s: any) => {
+      const rev = Number(s.total || s.amount_paid || 0);
+      const taxAmt =
+        Number(s.tax_amount) > 0
+          ? Number(s.tax_amount)
+          : company?.tax_inclusive_pricing
+            ? (rev * 16) / 116
+            : rev * 0.16;
+
+      if (groupBy === "day") {
+        const dt = new Date(s.sale_date || s.created_on || s.created_at);
+        const key = isNaN(dt.getTime())
+          ? "Unknown Date"
+          : dt.toLocaleDateString("en-KE", { dateStyle: "medium" });
+        const prev = map.get(key) || { dimension: key, count: 0, revenue: 0, tax: 0 };
+        prev.count += 1;
+        prev.revenue += rev;
+        prev.tax += taxAmt;
+        map.set(key, prev);
+      } else if (groupBy === "payment") {
+        const key = (s.payment_method || "cash").toUpperCase();
+        const prev = map.get(key) || { dimension: key, count: 0, revenue: 0, tax: 0 };
+        prev.count += 1;
+        prev.revenue += rev;
+        prev.tax += taxAmt;
+        map.set(key, prev);
+      } else {
+        // Group by product / category
+        const items = s.items || [];
+        if (items.length === 0) {
+          const key = s.table_number ? "Restaurant / Table Orders" : "General Sales";
+          const prev = map.get(key) || { dimension: key, count: 0, revenue: 0, tax: 0 };
+          prev.count += 1;
+          prev.revenue += rev;
+          prev.tax += taxAmt;
+          map.set(key, prev);
+        } else {
+          items.forEach((item: any) => {
+            const key = item.category_name || item.product_name || "General Goods";
+            const itemRev = Number(item.subtotal || item.unit_price * item.quantity || 0);
+            const itemTax = (itemRev * 16) / 116;
+            const prev = map.get(key) || { dimension: key, count: 0, revenue: 0, tax: 0 };
+            prev.count += Number(item.quantity || 1);
+            prev.revenue += itemRev;
+            prev.tax += itemTax;
+            map.set(key, prev);
+          });
+        }
+      }
+    });
+
+    const rows = Array.from(map.values());
+    if (!searchQuery.trim()) return rows;
+    const q = searchQuery.toLowerCase();
+    return rows.filter((r) => r.dimension.toLowerCase().includes(q));
+  }, [scopedSales, groupBy, searchQuery, company]);
+
+  const totalRevenue = groupedRows.reduce((acc, r) => acc + r.revenue, 0);
+  const totalTax = groupedRows.reduce((acc, r) => acc + r.tax, 0);
+  const totalBase = Math.max(0, totalRevenue - totalTax);
+  const totalTransactions = groupedRows.reduce((acc, r) => acc + r.count, 0);
+
+  const activeModesLabel = useMemo(() => {
+    if (!company) return "All Modes";
+    const active: string[] = [];
+    if (company.enable_retail_mode) active.push("Retail");
+    if (company.enable_wholesale_mode) active.push("Wholesale");
+    if (company.enable_restaurant_mode) active.push("Restaurant");
+    if (company.enable_bar_mode) active.push("Bar");
+    return active.length > 0 ? active.join(" + ") : "No Active Modes";
+  }, [company]);
+
+  const handleExportCsv = () => {
+    const headers = ["Dimension", "Count", "Base Value (KES)", "Tax (KES)", "Net Revenue (KES)"];
+    const csvRows = [
+      headers.join(","),
+      ...groupedRows.map((r) => {
+        const base = Math.max(0, r.revenue - r.tax);
+        return `"${r.dimension.replace(/"/g, '""')}",${r.count},${base.toFixed(2)},${r.tax.toFixed(2)},${r.revenue.toFixed(2)}`;
+      }),
+    ];
+    const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `sales_summary_${groupBy}_${period}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div className="px-6 md:px-10 py-8 max-w-[1400px] mx-auto animate-in fade-in duration-500">
-      {/* Header & Actions */}
-      <div className="flex items-end justify-between mb-8 gap-4 flex-wrap">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.3em] text-brass mb-2 font-display font-bold">
-            Financial Control · Reporting Engine
-          </p>
-          <h1 className="font-display text-3xl text-foreground tracking-tight">
-            Sales <span className="text-brass">Summaries Report</span>
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm italic font-serif">
-            Audit-ready financial summaries with multi-dimensional grouping
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-border p-1 bg-card">
-            <button
-              onClick={() => setGroupBy("day")}
-              className={cn(
-                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-widest transition-all",
-                groupBy === "day"
-                  ? "bg-brass text-navy shadow-lg"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              By Day
-            </button>
-            <button
-              onClick={() => setGroupBy("category")}
-              className={cn(
-                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-widest transition-all",
-                groupBy === "category"
-                  ? "bg-brass text-navy shadow-lg"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              By Category
-            </button>
-          </div>
-          <div className="relative group">
-            <button className="h-10 px-5 rounded-lg bg-navy text-brass-light font-bold uppercase tracking-widest text-[10px] flex items-center gap-2 hover:bg-navy/90 transition-all border border-brass/20 shadow-xl shadow-navy/20">
-              <Download className="size-3.5" />
-              Export Options
-              <ChevronDown className="size-3 transition-transform group-hover:rotate-180" />
-            </button>
-            <div className="absolute right-0 mt-2 w-48 rounded-xl bg-card border border-border shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 overflow-hidden">
-              <button className="w-full px-4 py-3 text-left text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-brass hover:bg-muted flex items-center gap-3 transition-all border-b border-border/50">
-                <FileText className="size-4" />
-                PDF Document
-              </button>
-              <button className="w-full px-4 py-3 text-left text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-brass hover:bg-muted flex items-center gap-3 transition-all border-b border-border/50">
-                <TableIcon className="size-4" />
-                Excel Spreadsheet
-              </button>
-              <button className="w-full px-4 py-3 text-left text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-brass hover:bg-muted flex items-center gap-3 transition-all">
-                <Printer className="size-4" />
-                Print View
-              </button>
+    <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 md:p-8 font-sans animate-in fade-in duration-300">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Executive Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-black uppercase tracking-widest text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md border border-indigo-100">
+                Financial Control · Summaries
+              </span>
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Modes: {activeModesLabel}
+              </span>
             </div>
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
+              Sales Summaries Report
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Audit-ready financial summaries filtered strictly by active operational modes.
+            </p>
           </div>
-        </div>
-      </div>
 
-      {/* Advanced Filter Bar */}
-      <div className="bg-card border border-border rounded-2xl p-6 mb-8 shadow-sm">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-              <Calendar className="size-3 text-brass" />
-              Reporting Period
-            </label>
-            <select className="w-full h-10 px-3 rounded-lg bg-muted/30 border border-border text-xs outline-none focus:border-brass/60 transition-all">
-              <option>Current Fiscal Month</option>
-              <option>Previous Quarter</option>
-              <option>Custom Date Range...</option>
-            </select>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-              <Filter className="size-3 text-brass" />
-              Channel / Branch
-            </label>
-            <select className="w-full h-10 px-3 rounded-lg bg-muted/30 border border-border text-xs outline-none focus:border-brass/60 transition-all">
-              <option>All Distribution Centers</option>
-              <option>Main Warehouse</option>
-              <option>Retail Outlet A</option>
-            </select>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-              <Search className="size-3 text-brass" />
-              Quick Query
-            </label>
-            <input
-              placeholder="Search in report..."
-              className="w-full h-10 px-3 rounded-lg bg-muted/30 border border-border text-xs outline-none focus:border-brass/60 transition-all"
-            />
-          </div>
-          <div className="flex items-end">
-            <button className="w-full h-10 rounded-lg bg-card border border-brass/40 text-brass text-[10px] font-bold uppercase tracking-widest hover:bg-brass hover:text-navy transition-all">
-              Re-Generate Report
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex rounded-xl border border-slate-200/80 p-1 bg-slate-100">
+              {[
+                { id: "day", label: "By Day" },
+                { id: "category", label: "By Item / Cat" },
+                { id: "payment", label: "By Payment" },
+              ].map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setGroupBy(g.id as any)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                    groupBy === g.id
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={handleExportCsv}
+              className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <Download className="size-3.5 text-emerald-600" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <Printer className="size-3.5" />
+              <span>Print</span>
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Report Container */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-2xl shadow-black/5">
-        <div className="px-8 py-6 border-b border-border bg-muted/5 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="size-10 rounded-full bg-navy grid place-items-center border border-brass/20">
-              <FileJson className="size-5 text-brass" />
+        {/* 4 KPI Summary Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+              <DollarSign className="size-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-foreground uppercase tracking-widest">
-                Formal Summary Ledger
-              </h3>
-              <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-tighter">
-                Generated {new Date().toLocaleString()}
-              </p>
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                Net Revenue
+              </div>
+              <div className="text-lg font-black text-slate-900 tabular-nums">
+                KES {totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-6">
-            <div className="text-right">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
-                Volume
-              </p>
-              <p className="text-sm font-bold text-foreground">{totalTransactions} Sales</p>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+              <Layers className="size-5" />
             </div>
-            <div className="text-right">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
-                Net Value
-              </p>
-              <p className="text-sm font-bold text-brass tabular-nums">
-                Ksh {totalRevenue.toLocaleString()}
-              </p>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                Base Value
+              </div>
+              <div className="text-lg font-black text-slate-900 tabular-nums">
+                KES {totalBase.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+              <Percent className="size-5" />
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                VAT / Tax Component
+              </div>
+              <div className="text-lg font-black text-slate-900 tabular-nums">
+                KES {totalTax.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
+              <ShoppingCart className="size-5" />
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                Volume Count
+              </div>
+              <div className="text-lg font-black text-slate-900 tabular-nums">
+                {totalTransactions} {groupBy === "category" ? "Units" : "Sales"}
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground bg-muted/10 border-b border-border">
-                <th className="px-8 py-4">Financial Dimension</th>
-                <th className="px-8 py-4">Order Count</th>
-                <th className="px-8 py-4 text-right">Base Value</th>
-                <th className="px-8 py-4 text-right">Tax Component</th>
-                <th className="px-8 py-4 text-right">Net Revenue</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {isLoading
-                ? Array.from({ length: 10 }).map((_, i) => (
+        {/* Filter Bar */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="space-y-1">
+            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Calendar className="size-3 text-indigo-600" />
+              Reporting Period
+            </label>
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as any)}
+              className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="today">Today</option>
+              <option value="week">Last 7 Days</option>
+              <option value="month">Last 30 Days</option>
+              <option value="all">All Time</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Filter className="size-3 text-indigo-600" />
+              Branch
+            </label>
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="all">All Branches</option>
+              {branches.map((b: any) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Search className="size-3 text-indigo-600" />
+              Quick Search
+            </label>
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter summary rows..."
+              className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 outline-none focus:bg-white focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
+              <span>Refresh Summary</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Report Table Card */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xs">
+          <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 grid place-items-center">
+                <FileText className="size-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Formal Summary Ledger</h3>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  Grouped by {groupBy === "day" ? "Date" : groupBy === "payment" ? "Payment Method" : "Item / Category"}
+                </p>
+              </div>
+            </div>
+            <div className="text-xs font-bold text-slate-500">
+              {groupedRows.length} summary groups
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="text-[10px] font-black uppercase tracking-wider text-slate-400 bg-slate-50/80 border-b border-slate-100">
+                  <th className="px-6 py-3.5">Financial Dimension</th>
+                  <th className="px-6 py-3.5">Order / Unit Count</th>
+                  <th className="px-6 py-3.5 text-right">Base Value</th>
+                  <th className="px-6 py-3.5 text-right">Tax Component</th>
+                  <th className="px-6 py-3.5 text-right">Net Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {isLoading ? (
+                  Array.from({ length: 6 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td className="px-8 py-5">
-                        <div className="h-4 bg-muted rounded w-48" />
-                      </td>
-                      <td className="px-8 py-5">
-                        <div className="h-4 bg-muted rounded w-20" />
-                      </td>
-                      <td className="px-8 py-5 text-right">
-                        <div className="h-4 bg-muted rounded w-24 ml-auto" />
-                      </td>
-                      <td className="px-8 py-5 text-right">
-                        <div className="h-4 bg-muted rounded w-24 ml-auto" />
-                      </td>
-                      <td className="px-8 py-5 text-right">
-                        <div className="h-4 bg-muted rounded w-24 ml-auto" />
-                      </td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-40" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-20" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-24 ml-auto" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-24 ml-auto" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-24 ml-auto" /></td>
                     </tr>
                   ))
-                : reportRows.map((row: any, idx: number) => {
-                    const revenue = Number(row.total_sales) || 0;
-                    const tax = revenue * 0.16; // Simulated 16% tax for report detail
-                    const base = revenue - tax;
-
+                ) : groupedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-14 text-center text-slate-400 font-medium">
+                      No sales data matches the active operational modes and selected period.
+                    </td>
+                  </tr>
+                ) : (
+                  groupedRows.map((row, idx) => {
+                    const base = Math.max(0, row.revenue - row.tax);
                     return (
-                      <tr key={idx} className="hover:bg-muted/30 transition-colors group">
-                        <td className="px-8 py-5 text-sm font-semibold text-foreground italic font-serif">
-                          {groupBy === "day"
-                            ? new Date(row.date).toLocaleDateString("en-KE", { dateStyle: "long" })
-                            : row.name || "General Goods"}
-                        </td>
-                        <td className="px-8 py-5">
-                          <span className="px-2 py-1 rounded bg-muted/50 text-[10px] font-bold text-muted-foreground uppercase">
-                            {row.count} Units
+                      <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="px-6 py-4 font-bold text-slate-900">{row.dimension}</td>
+                        <td className="px-6 py-4">
+                          <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-700 border border-slate-200">
+                            {row.count} {groupBy === "category" ? "Units" : "Orders"}
                           </span>
                         </td>
-                        <td className="px-8 py-5 text-right text-sm text-muted-foreground tabular-nums font-medium">
-                          {base.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-6 py-4 text-right text-slate-600 tabular-nums font-medium">
+                          KES {base.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td className="px-8 py-5 text-right text-sm text-muted-foreground/60 tabular-nums">
-                          {tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-6 py-4 text-right text-slate-500 tabular-nums">
+                          KES {row.tax.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td className="px-8 py-5 text-right text-sm font-bold text-foreground tabular-nums group-hover:text-brass transition-colors">
-                          Ksh {revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-6 py-4 text-right font-black text-slate-900 tabular-nums">
+                          KES {row.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                       </tr>
                     );
-                  })}
-            </tbody>
-            {/* Report Footer - Totals Row */}
-            {!isLoading && (
-              <tfoot className="bg-muted/20 border-t-2 border-border/80">
-                <tr className="text-sm font-bold">
-                  <td className="px-8 py-6 text-foreground uppercase tracking-widest text-[10px]">
-                    Grand Audit Totals
-                  </td>
-                  <td className="px-8 py-6 font-display">{totalTransactions} Units</td>
-                  <td className="px-8 py-6 text-right text-muted-foreground">
-                    {(totalRevenue * 0.84).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </td>
-                  <td className="px-8 py-6 text-right text-muted-foreground/60">
-                    {(totalRevenue * 0.16).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </td>
-                  <td className="px-8 py-6 text-right text-brass text-lg tabular-nums">
-                    Ksh {totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
+                  })
+                )}
+              </tbody>
+              {!isLoading && groupedRows.length > 0 && (
+                <tfoot className="bg-slate-50/90 border-t-2 border-slate-200">
+                  <tr className="text-xs font-black text-slate-900">
+                    <td className="px-6 py-4 uppercase tracking-wider text-[10px] text-slate-500">
+                      Grand Audit Totals
+                    </td>
+                    <td className="px-6 py-4">{totalTransactions}</td>
+                    <td className="px-6 py-4 text-right tabular-nums text-slate-700">
+                      KES {totalBase.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="px-6 py-4 text-right tabular-nums text-slate-600">
+                      KES {totalTax.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="px-6 py-4 text-right tabular-nums text-indigo-700 text-sm">
+                      KES {totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
         </div>
-      </div>
-
-      {/* Report Compliance Footer */}
-      <div className="mt-8 flex items-center justify-between px-4">
-        <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.2em] text-muted-foreground/50">
-          <div className="size-1.5 rounded-full bg-brass" />
-          Certified by Fahari Nexus Reporting Engine
-        </div>
-        <p className="text-[9px] text-muted-foreground italic">
-          Page 1 of 1 · Reference ID: RE-{Math.random().toString(36).substring(7).toUpperCase()}
-        </p>
       </div>
     </div>
   );

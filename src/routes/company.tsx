@@ -190,85 +190,105 @@ function CompanyPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[calc(100-200px)]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="min-h-screen bg-[#f1f5f9] flex flex-col items-center justify-center font-sans">
+        <div className="size-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-bold text-slate-500">Loading Company Profile...</p>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto py-10 px-4 md:px-8 space-y-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b pb-8">
-        <div className="space-y-1">
-          <h1 className="text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl uppercase font-cinzel">
-            Company Management
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl">
-            Manage your business profile, branches, and system integrations in one central hub.
-          </p>
+    <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 lg:p-8 font-sans text-slate-800">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Executive Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <div className="size-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 shrink-0">
+              <Building2 className="size-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Organization &amp; Tenant
+                </span>
+                {company?.is_active ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle2 className="size-3" /> Active
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                    <AlertCircle className="size-3" /> Trial
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                {company?.name || "Company Management"}
+              </h1>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Manage business profile, store branches, and M-Pesa / eTIMS integrations.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+            <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+              <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px] block">Branches</span>
+              <span className="font-black text-slate-900">{branches.length} Locations</span>
+            </div>
+            <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+              <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px] block">KRA PIN</span>
+              <span className="font-black font-mono text-slate-900">{company?.tax_id || "Not Set"}</span>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {company?.is_active ? (
-            <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Active
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              className="bg-yellow-50 text-yellow-700 border-yellow-200 gap-1"
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-6">
+          <TabsList className="inline-flex bg-white border border-slate-200/90 p-1 rounded-2xl h-auto shadow-2xs gap-1">
+            <TabsTrigger
+              value="overview"
+              className="gap-2 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-xs cursor-pointer"
             >
-              <AlertCircle className="w-3 h-3" /> Trial
-            </Badge>
-          )}
-        </div>
-      </div>
+              <Building2 className="w-3.5 h-3.5" /> Overview
+            </TabsTrigger>
+            <TabsTrigger
+              value="branches"
+              className="gap-2 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-xs cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" /> Branches ({branches.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="integrations"
+              className="gap-2 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-xs cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5" /> Integrations
+            </TabsTrigger>
+          </TabsList>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-8">
-        <TabsList className="flex w-fit bg-muted/50 p-1 rounded-xl h-12">
-          <TabsTrigger
-            value="overview"
-            className="gap-2 px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm"
-          >
-            <Building2 className="w-4 h-4" /> Overview
-          </TabsTrigger>
-          <TabsTrigger
-            value="branches"
-            className="gap-2 px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm"
-          >
-            <MapPin className="w-4 h-4" /> Branches
-          </TabsTrigger>
-          <TabsTrigger
-            value="integrations"
-            className="gap-2 px-6 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm"
-          >
-            <Settings2 className="w-4 h-4" /> Integrations
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-8 animate-in fade-in-50 duration-500">
-          <Card className="shadow-lg border-muted/40">
-            <CardHeader className="pb-8 border-b bg-muted/5 flex flex-row items-center justify-between space-y-0">
+        <TabsContent value="overview" className="space-y-6 animate-in fade-in-50 duration-300">
+          <Card className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+            <CardHeader className="p-6 border-b border-slate-100 bg-slate-50/40 flex flex-row items-center justify-between space-y-0">
               <div>
-                <CardTitle className="text-2xl font-bold">Company Details</CardTitle>
-                <CardDescription className="text-base">
-                  Your primary business information used across receipts and reports.
+                <CardTitle className="text-base font-black text-slate-900">Company Details</CardTitle>
+                <CardDescription className="text-xs text-slate-500 mt-0.5">
+                  Your primary business information used across receipts, invoices, and statutory reports.
                 </CardDescription>
               </div>
               <Button
                 variant={isEditingDetails ? "outline" : "default"}
+                size="sm"
                 onClick={() => setIsEditingDetails(!isEditingDetails)}
-                className="gap-2"
+                className="gap-1.5 rounded-xl text-xs font-bold cursor-pointer"
               >
                 {isEditingDetails ? (
                   "Cancel"
                 ) : (
                   <>
-                    <Settings2 className="w-4 h-4" /> Edit Profile
+                    <Settings2 className="w-3.5 h-3.5" /> Edit Profile
                   </>
                 )}
               </Button>
             </CardHeader>
-            <CardContent className="pt-8 px-6 lg:px-10">
+            <CardContent className="p-6">
               {isEditingDetails ? (
                 <form onSubmit={handleUpdateCompany} className="space-y-8">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
@@ -340,60 +360,61 @@ function CompanyPage() {
                   </div>
                 </form>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8 py-4">
-                  <div className="space-y-1">
-                    <Label className="text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                    <Label className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                       Business Name
                     </Label>
-                    <p className="text-xl font-semibold">{company?.name || "Not set"}</p>
+                    <p className="text-sm font-black text-slate-900">{company?.name || "Not set"}</p>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                    <Label className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                       Official Email
                     </Label>
-                    <p className="text-lg">{company?.email || "Not set"}</p>
+                    <p className="text-sm font-bold text-slate-800">{company?.email || "Not set"}</p>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                    <Label className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                       KRA PIN / Tax ID
                     </Label>
-                    <p className="text-lg font-mono">{company?.tax_id || "Not set"}</p>
+                    <p className="text-sm font-bold font-mono text-slate-900">{company?.tax_id || "Not set"}</p>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                    <Label className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                       Phone Number
                     </Label>
-                    <p className="text-lg">{company?.phone_number || "Not set"}</p>
+                    <p className="text-sm font-bold text-slate-800">{company?.phone_number || "Not set"}</p>
                   </div>
-                  <div className="space-y-1 md:col-span-2">
-                    <Label className="text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1 sm:col-span-2">
+                    <Label className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                       Primary Address
                     </Label>
-                    <p className="text-lg">{company?.primary_address || "Not set"}</p>
+                    <p className="text-sm font-bold text-slate-800">{company?.primary_address || "Not set"}</p>
                   </div>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          <Card className="shadow-lg border-muted/40 overflow-hidden">
-            <CardHeader className="pb-8 border-b bg-muted/5 flex flex-row items-center justify-between space-y-0">
+          <Card className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+            <CardHeader className="p-6 border-b border-slate-100 bg-slate-50/40 flex flex-row items-center justify-between space-y-0">
               <div>
-                <CardTitle className="text-2xl font-bold">Modules & Features</CardTitle>
-                <CardDescription className="text-base">
-                  Toggle features on or off for your entire business ecosystem.
+                <CardTitle className="text-base font-black text-slate-900">Modules &amp; Features</CardTitle>
+                <CardDescription className="text-xs text-slate-500 mt-0.5">
+                  Toggle operational modes on or off for your business ecosystem.
                 </CardDescription>
               </div>
               <Button
                 variant={isEditingFeatures ? "outline" : "default"}
+                size="sm"
                 onClick={() => setIsEditingFeatures(!isEditingFeatures)}
-                className="gap-2"
+                className="gap-1.5 rounded-xl text-xs font-bold cursor-pointer"
               >
                 {isEditingFeatures ? (
                   "Done Editing"
                 ) : (
                   <>
-                    <Settings2 className="w-4 h-4" /> Edit Features
+                    <Settings2 className="w-3.5 h-3.5" /> Edit Features
                   </>
                 )}
               </Button>
@@ -548,62 +569,72 @@ function CompanyPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="branches" className="space-y-8 animate-in fade-in-50 duration-500">
-          <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-bold">Store Locations</h2>
+        <TabsContent value="branches" className="space-y-6 animate-in fade-in-50 duration-300">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-black text-slate-900">Store &amp; Branch Locations</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Manage physical stores, warehouses, and distribution outlets.</p>
+            </div>
             <Button
-              size="lg"
-              className="gap-2 shadow-sm"
+              size="sm"
+              className="gap-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               onClick={() => {
                 setSelectedBranch(null);
                 setIsBranchDialogOpen(true);
               }}
             >
-              <Plus className="w-4 h-4" /> Add New Branch
+              <Plus className="w-3.5 h-3.5" /> Add New Branch
             </Button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {branches.map((branch) => (
               <Card
                 key={branch.id}
-                className="overflow-hidden shadow-md hover:shadow-xl transition-shadow border-muted/40"
+                className="overflow-hidden bg-white border border-slate-200/90 rounded-2xl shadow-2xs hover:shadow-md transition-all"
               >
-                <CardHeader className="bg-muted/10 pb-6 border-b">
-                  <div className="flex justify-between items-start">
-                    <CardTitle className="text-xl font-bold">{branch.name}</CardTitle>
+                <CardHeader className="bg-slate-50/60 p-5 border-b border-slate-100">
+                  <div className="flex justify-between items-start gap-2">
+                    <div>
+                      <CardTitle className="text-base font-black text-slate-900">{branch.name}</CardTitle>
+                      <CardDescription className="font-mono text-[11px] uppercase tracking-wider text-slate-500 mt-0.5">
+                        {branch.branch_code}
+                      </CardDescription>
+                    </div>
                     <Badge
-                      variant={branch.is_active ? "default" : "secondary"}
-                      className="rounded-full px-3"
+                      variant="outline"
+                      className={
+                        branch.is_active
+                          ? "rounded-full px-2.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "rounded-full px-2.5 text-[10px] font-bold bg-slate-100 text-slate-600 border-slate-200"
+                      }
                     >
                       {branch.is_active ? "Active" : "Inactive"}
                     </Badge>
                   </div>
-                  <CardDescription className="font-mono text-xs uppercase tracking-wider">
-                    {branch.branch_code}
-                  </CardDescription>
                 </CardHeader>
-                <CardContent className="pt-6 space-y-4">
-                  <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap font-sans">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 bg-muted rounded-full">
-                        <MapPin className="w-4 h-4" />
+                <CardContent className="p-5 space-y-4">
+                  <div className="space-y-2 text-xs text-slate-600">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-slate-100 rounded-lg text-slate-500">
+                        <MapPin className="w-3.5 h-3.5" />
                       </div>
-                      <span className="truncate max-w-[200px]">{branch.address || branch.city || "No address set"}</span>
+                      <span className="truncate font-medium">{branch.address || branch.city || "No address set"}</span>
                     </div>
                     {branch.email && (
-                      <div className="text-xs text-muted-foreground w-full truncate pl-9 mt-1">
+                      <div className="text-[11px] text-slate-500 truncate pl-8">
                         {branch.email}
                       </div>
                     )}
                     {branch.phone_number && (
-                      <div className="text-xs text-muted-foreground w-full truncate pl-9">
+                      <div className="text-[11px] text-slate-500 truncate pl-8">
                         {branch.phone_number}
                       </div>
                     )}
                   </div>
                   <Button
                     variant="outline"
-                    className="w-full mt-4 h-11 border-primary/20 hover:bg-primary/5 transition-colors"
+                    size="sm"
+                    className="w-full h-9 rounded-xl text-xs font-bold border-slate-200 hover:bg-slate-50 cursor-pointer"
                     onClick={() => {
                       setSelectedBranch(branch);
                       setIsBranchDialogOpen(true);
@@ -637,14 +668,14 @@ function CompanyPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="integrations" className="space-y-8 animate-in fade-in-50 duration-500">
-          <div className="space-y-1">
-            <h2 className="text-2xl font-bold">External Integrations</h2>
-            <p className="text-muted-foreground">
-              Connect your ERP with payment gateways and regulatory authorities.
+        <TabsContent value="integrations" className="space-y-6 animate-in fade-in-50 duration-300">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+            <h2 className="text-base font-black text-slate-900">External Integrations</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Connect your ERP with payment gateways and KRA regulatory authorities.
             </p>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* M-Pesa Integration */}
             <Card className="border-t-4 border-t-green-600 shadow-lg border-muted/40">
               <CardHeader className="pb-8">
@@ -881,6 +912,7 @@ function CompanyPage() {
         onOpenChange={setIsBranchDialogOpen}
         branch={selectedBranch}
       />
+      </div>
     </div>
   );
 }

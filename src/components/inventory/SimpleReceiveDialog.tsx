@@ -294,18 +294,25 @@ export function SimpleReceiveDialog({ open, onOpenChange, purchase }: SimpleRece
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
-                          <Input 
-                            type="date"
-                            className="h-8 bg-white/5 border-white/10 rounded-lg text-[9px] p-1"
-                            value={item.manufacturing_date}
-                            onChange={(e) => updateItem(index, 'manufacturing_date', e.target.value)}
-                          />
-                          <Input 
-                            type="date"
-                            className="h-8 bg-white/5 border-white/10 rounded-lg text-[9px] p-1"
-                            value={item.expiry_date}
-                            onChange={(e) => updateItem(index, 'expiry_date', e.target.value)}
-                          />
+                          <div className="flex items-center gap-1">
+                            <span className="text-[8px] text-muted-foreground w-5 text-right">MFG</span>
+                            <Input 
+                              type="date"
+                              className="h-8 bg-white/5 border-white/10 rounded-lg text-[9px] p-1 flex-1"
+                              value={item.manufacturing_date}
+                              onChange={(e) => updateItem(index, 'manufacturing_date', e.target.value)}
+                            />
+                          </div>
+                          <div className="flex items-center gap-1" title="Leave blank to auto-calculate from shelf life">
+                            <span className="text-[8px] text-muted-foreground w-5 text-right">EXP</span>
+                            <Input 
+                              type="date"
+                              className="h-8 bg-white/5 border-white/10 rounded-lg text-[9px] p-1 flex-1"
+                              value={item.expiry_date}
+                              onChange={(e) => updateItem(index, 'expiry_date', e.target.value)}
+                            />
+                          </div>
+                          <span className="text-[8px] text-emerald-500/70 text-center italic">Blank = Auto Calc</span>
                         </div>
                       </TableCell>
                       <TableCell>

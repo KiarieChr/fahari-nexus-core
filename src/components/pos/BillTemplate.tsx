@@ -35,6 +35,7 @@ interface BillTemplateProps {
   branchCode?: string;
   qrUrl?: string;
   // Payments
+  paymentStatus?: "PAID" | "UNPAID";
   paymentMethod?: string;
   amountPaid?: number;
   changeAmount?: number;
@@ -190,8 +191,13 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
         )}
       </div>
 
-      {/* 2. Bill Number */}
+      {/* 2. Bill Number & Paid Stamp */}
       <div className="flex flex-col items-center my-1.5 space-y-1">
+        {props.paymentStatus === "PAID" && (
+          <div className="border-2 border-black px-3 py-0.5 text-[11px] font-black tracking-[0.25em] uppercase">
+            *** PAID ***
+          </div>
+        )}
         <span className="text-[10px] tracking-widest font-bold mt-0.5 uppercase">{billNumber}</span>
         <Barcode value={billNumber} />
       </div>
