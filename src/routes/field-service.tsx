@@ -1,0 +1,1206 @@
+import React, { useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  Wrench,
+  Users,
+  Calendar,
+  ClipboardCheck,
+  Plus,
+  X,
+  FileText,
+  Wifi,
+  Wind,
+  CheckCircle2,
+  Loader2,
+  UserPlus,
+  Clock,
+  Eye,
+  Search,
+} from "lucide-react";
+import {
+  useServiceTeams,
+  useCreateServiceTeam,
+  useAddTeamMember,
+  useServiceTaskCategories,
+  useCreateServiceTaskCategory,
+  useDeleteServiceTaskCategory,
+  useServiceTasks,
+  useCreateServiceTask,
+  useSubmitFieldReport,
+  useFieldReports,
+  useServiceContracts,
+  useCreateServiceContract,
+  useGenerateContractInvoice,
+  useStaffOverview,
+  useStaffDrilldown,
+  useBudgetTypes,
+  useCreateBudgetType,
+  useDeleteBudgetType,
+  useTaskFacilitations,
+  useCreateTaskFacilitation,
+  useApproveFacilitation,
+} from "@/lib/api-field-service";
+import { useEmployees } from "@/lib/api-hooks";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/field-service")({
+  head: () => ({ meta: [{ title: "Teams & Field Dispatch — Fahari Nexus" }] }),
+  component: FieldServicePage,
+});
+
+function FieldServicePage() {
+  const [activeTab, setActiveTab] = useState<"tasks" | "teams" | "members" | "facilitations" | "reports" | "contracts">("tasks");
+  const [cadenceFilter, setCadenceFilter] = useState<string>("all");
+  const [memberSearch, setMemberSearch] = useState("");
+  const [clockFilter, setClockFilter] = useState<"all" | "clocked_in" | "not_clocked_in">("all");
+  const [drilldownEmpId, setDrilldownEmpId] = useState<number | null>(null);
+
+  const { data: teams = [], isLoading: loadingTeams } = useServiceTeams();
+  const { data: categories = [] } = useServiceTaskCategories();
+  const { data: tasks = [], isLoading: loadingTasks } = useServiceTasks();
+  const { data: reports = [] } = useFieldReports();
+  const { data: contracts = [] } = useServiceContracts();
+  const { data: staffOverview, isLoading: loadingStaff } = useStaffOverview();
+  const { data: staffDetail, isLoading: loadingStaffDetail } = useStaffDrilldown(drilldownEmpId);
+  const { data: budgetTypes = [] } = useBudgetTypes();
+  const createBudgetType = useCreateBudgetType();
+  const deleteBudgetType = useDeleteBudgetType();
+  const { data: facilitations = [] } = useTaskFacilitations();
+  const createFacilitation = useCreateTaskFacilitation();
+  const approveFacilitation = useApproveFacilitation();
+
+  const [isBudgetTypeModal, setIsBudgetTypeModal] = useState(false);
+  const [btForm, setBtForm] = useState({ name: "", rate_mode: "per_day" as "per_day" | "flat", default_rate: "" });
+  const [isFacModal, setIsFacModal] = useState(false);
+  const [facForm, setFacForm] = useState({ task: "", employee: "", budget_type: "", days_assigned: 1, daily_rate: "", notes: "" });
+  const { data: empData } = useEmployees();
+  const employees = Array.isArray(empData) ? empData : empData?.results || [];
+
+  const createTeam = useCreateServiceTeam();
+  const addMember = useAddTeamMember();
+  const createCategory = useCreateServiceTaskCategory();
+  const deleteCategory = useDeleteServiceTaskCategory();
+  const createTask = useCreateServiceTask();
+  const submitReport = useSubmitFieldReport();
+  const createContract = useCreateServiceContract();
+  const generateContractInvoice = useGenerateContractInvoice();
+
+  const [isContractModal, setIsContractModal] = useState(false);
+  const [contractForm, setContractForm] = useState({
+    client_name: "",
+    service_plan_name: "",
+    category_label: "",
+    billing_cycle: "monthly" as "one_off" | "monthly" | "quarterly" | "annual",
+    recurring_amount: "",
+    installation_fee: "",
+  });
+
+  const [isCatModal, setIsCatModal] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatDesc, setNewCatDesc] = useState("");
+
+  const [isTeamModal, setIsTeamModal] = useState(false);
+  const [teamForm, setTeamForm] = useState({ name: "", specialty: "", lead: "" });
+
+  const [isTaskModal, setIsTaskModal] = useState(false);
+  const [taskForm, setTaskForm] = useState({
+    title: "",
+    team: "",
+    assigned_to: "",
+    customer_name: "",
+    site_address: "",
+    task_category: "",
+    service_category: "",
+    schedule_cadence: "daily" as "daily" | "weekly" | "one_off",
+    start_date: "",
+    description: "",
+  });
+
+  const [reportTask, setReportTask] = useState<any>(null);
+  const [reportForm, setReportForm] = useState({
+    work_summary: "",
+    readings_notes: "",
+    parts_used_notes: "",
+    customer_signoff: "",
+  });
+
+  const [memberTeamId, setMemberTeamId] = useState<number | null>(null);
+  const [memberEmpId, setMemberEmpId] = useState<string>("");
+  const [memberRole, setMemberRole] = useState<string>("Field Technician");
+
+  const filteredTasks = useMemo(() => {
+    if (cadenceFilter === "all") return tasks;
+    return tasks.filter((t: any) => t.schedule_cadence === cadenceFilter);
+  }, [tasks, cadenceFilter]);
+
+  const filteredMembers = useMemo(() => {
+    const list = staffOverview?.members || [];
+    const q = memberSearch.trim().toLowerCase();
+    return list.filter((m: any) => {
+      const matchesClock =
+        clockFilter === "all" ||
+        (clockFilter === "clocked_in" && m.attendance_today?.is_clocked_in) ||
+        (clockFilter === "not_clocked_in" && !m.attendance_today?.is_clocked_in);
+      const matchesQ =
+        !q ||
+        (m.employee_name || "").toLowerCase().includes(q) ||
+        (m.designation || "").toLowerCase().includes(q) ||
+        (m.teams || []).some((t: any) => (t.team_name || "").toLowerCase().includes(q));
+      return matchesClock && matchesQ;
+    });
+  }, [staffOverview, memberSearch, clockFilter]);
+
+  const handleCreateTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createTeam.mutateAsync({
+        name: teamForm.name,
+        specialty: teamForm.specialty,
+        lead: teamForm.lead ? Number(teamForm.lead) : null,
+      });
+      toast.success("Service team created");
+      setIsTeamModal(false);
+      setTeamForm({ name: "", specialty: "Fibre & Network", lead: "" });
+    } catch {
+      toast.error("Failed to create team");
+    }
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosenCat = categories.find((c: any) => String(c.id) === String(taskForm.task_category));
+    try {
+      await createTask.mutateAsync({
+        title: taskForm.title,
+        team: taskForm.team ? Number(taskForm.team) : null,
+        assigned_to: taskForm.assigned_to ? Number(taskForm.assigned_to) : null,
+        customer_name: taskForm.customer_name,
+        site_address: taskForm.site_address,
+        task_category: chosenCat ? chosenCat.id : null,
+        service_category: chosenCat ? chosenCat.name : taskForm.service_category || "General",
+        schedule_cadence: taskForm.schedule_cadence,
+        start_date: taskForm.start_date || undefined,
+        description: taskForm.description,
+      } as any);
+      toast.success("Technician task assigned");
+      setIsTaskModal(false);
+      setTaskForm({
+        title: "",
+        team: "",
+        assigned_to: "",
+        customer_name: "",
+        site_address: "",
+        task_category: "",
+        service_category: "",
+        schedule_cadence: "daily",
+        start_date: "",
+        description: "",
+      });
+    } catch {
+      toast.error("Failed to assign task");
+    }
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTask) return;
+    try {
+      await submitReport.mutateAsync({
+        taskId: reportTask.id,
+        ...reportForm,
+        task_status: "completed",
+      });
+      toast.success("Field report submitted & task completed");
+      setReportTask(null);
+      setReportForm({ work_summary: "", readings_notes: "", parts_used_notes: "", customer_signoff: "" });
+    } catch {
+      toast.error("Failed to submit report");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 lg:p-8 font-sans text-slate-800">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <div className="size-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <Wrench className="size-6 text-sky-400" />
+            </div>
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                Service Provision &amp; Field Operations
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
+                Teams, Technician Dispatch &amp; Field Reports
+              </h1>
+              <p className="text-xs text-slate-500 font-medium">
+                Manage Fibre ISP, Automation, Ventilator, and Consultation field teams with daily &amp; weekly task schedules.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsBudgetTypeModal(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-3.5 text-amber-600" /> Budget Types
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCatModal(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-3.5 text-sky-600" /> Task Categories
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsContractModal(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-3.5 text-emerald-600" /> New Contract
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTeamModal(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-3.5 text-indigo-600" /> New Team
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTaskModal(true)}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-3.5" /> Assign Task
+            </button>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><Users className="size-5" /></div>
+            <div><p className="text-[10px] font-bold uppercase text-slate-400">Service Teams</p><p className="text-xl font-black text-slate-900">{teams.length}</p></div>
+          </div>
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center"><Calendar className="size-5" /></div>
+            <div><p className="text-[10px] font-bold uppercase text-slate-400">Total Tasks</p><p className="text-xl font-black text-slate-900">{tasks.length}</p></div>
+          </div>
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="size-5" /></div>
+            <div><p className="text-[10px] font-bold uppercase text-slate-400">Completed</p><p className="text-xl font-black text-slate-900">{tasks.filter((t: any) => t.status === "completed" || t.status === "verified").length}</p></div>
+          </div>
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
+            <div className="size-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><ClipboardCheck className="size-5" /></div>
+            <div><p className="text-[10px] font-bold uppercase text-slate-400">Field Reports</p><p className="text-xl font-black text-slate-900">{reports.length}</p></div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="inline-flex bg-white border border-slate-200/90 p-1 rounded-2xl shadow-2xs gap-1">
+          {[
+            { id: "tasks", label: `Dispatch Tasks (${tasks.length})` },
+            { id: "teams", label: `Service Teams (${teams.length})` },
+            { id: "members", label: `Team Members & Stats (${staffOverview?.summary?.total_staff ?? 0})` },
+            { id: "facilitations", label: `Facilitations (${facilitations.length})` },
+            { id: "contracts", label: `Contracts & Billing (${contracts.length})` },
+            { id: "reports", label: `Field Reports (${reports.length})` },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id as any)}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                activeTab === t.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tasks Tab */}
+        {activeTab === "tasks" && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 flex-wrap">
+              {[
+                { id: "all", label: "All Cadences" },
+                { id: "daily", label: "Daily Tasks" },
+                { id: "weekly", label: "Weekly Tasks" },
+                { id: "one_off", label: "One-Off" },
+              ].map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCadenceFilter(c.id)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer",
+                    cadenceFilter === c.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"
+                  )}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
+            {loadingTasks ? (
+              <div className="p-12 text-center"><Loader2 className="size-6 animate-spin mx-auto text-indigo-600" /></div>
+            ) : filteredTasks.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400">
+                No technician tasks assigned yet. Click "Assign Task" to dispatch a daily or weekly job.
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                    <tr>
+                      <th className="py-3 px-4">Task / Site</th>
+                      <th className="py-3 px-4">Category</th>
+                      <th className="py-3 px-4">Cadence</th>
+                      <th className="py-3 px-4">Team / Technician</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Field Report</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredTasks.map((t: any) => (
+                      <tr key={t.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{t.title || t.description}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {t.customer_name || "Internal"} {t.site_address ? `• ${t.site_address}` : ""}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 capitalize text-slate-600">
+                          <span className="inline-flex items-center gap-1 font-semibold">
+                            {t.task_category_name || String(t.service_category || "General").replace(/_/g, " ")}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 uppercase font-bold text-[10px]">{t.schedule_cadence}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-800">{t.technician_name || "Unassigned"}</div>
+                          <div className="text-[10px] text-slate-400">{t.team_name || "No Team"}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase",
+                            t.status === "completed" || t.status === "verified"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          )}>
+                            {t.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setReportTask(t)}
+                            className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold hover:bg-indigo-100 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="size-3" /> Submit Report
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Teams Tab */}
+        {activeTab === "teams" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {loadingTeams ? (
+              <div className="col-span-full p-12 text-center"><Loader2 className="size-6 animate-spin mx-auto text-indigo-600" /></div>
+            ) : teams.length === 0 ? (
+              <div className="col-span-full bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400">
+                No service teams created yet.
+              </div>
+            ) : (
+              teams.map((team: any) => (
+                <div key={team.id} className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">{team.name}</h3>
+                      <p className="text-[11px] text-slate-500">{team.specialty} • Lead: {team.lead_name || "Unassigned"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMemberTeamId(memberTeamId === team.id ? null : team.id)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <UserPlus className="size-3" /> Add Technician
+                    </button>
+                  </div>
+
+                  {memberTeamId === team.id && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                      <select value={memberEmpId} onChange={(e) => setMemberEmpId(e.target.value)} className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 font-bold">
+                        <option value="">Select Employee...</option>
+                        {employees.map((emp: any) => (
+                          <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>
+                        ))}
+                      </select>
+                      <input
+                        value={memberRole}
+                        onChange={(e) => setMemberRole(e.target.value)}
+                        placeholder="Role"
+                        className="w-28 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!memberEmpId) return;
+                          await addMember.mutateAsync({ team: team.id, employee: Number(memberEmpId), role_title: memberRole });
+                          setMemberEmpId("");
+                          setMemberTeamId(null);
+                          toast.success("Technician added to team");
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+                    {(team.members || []).length === 0 ? (
+                      <span className="text-[11px] text-slate-400">No technicians assigned to this team yet.</span>
+                    ) : (
+                      (team.members || []).map((m: any) => (
+                        <span key={m.id} className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                          {m.employee_name} ({m.role_title})
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Team Members & Staff Stats Tab */}
+        {activeTab === "members" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                <p className="text-[10px] font-bold uppercase text-slate-400">Total Staff / Technicians</p>
+                <p className="text-xl font-black text-slate-900 mt-1">{staffOverview?.summary?.total_staff ?? 0}</p>
+              </div>
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                <p className="text-[10px] font-bold uppercase text-emerald-600">Clocked In Today</p>
+                <p className="text-xl font-black text-emerald-700 mt-1">{staffOverview?.summary?.clocked_in_today ?? 0}</p>
+              </div>
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                <p className="text-[10px] font-bold uppercase text-amber-600">Active Assignments</p>
+                <p className="text-xl font-black text-amber-700 mt-1">{staffOverview?.summary?.active_assignments ?? 0}</p>
+              </div>
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                <p className="text-[10px] font-bold uppercase text-indigo-600">Completed Tasks</p>
+                <p className="text-xl font-black text-indigo-700 mt-1">{staffOverview?.summary?.completed_tasks ?? 0}</p>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="Search technician, role, or team..."
+                  className="w-full h-9 pl-9 pr-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[
+                  { id: "all", label: "All Staff" },
+                  { id: "clocked_in", label: "Clocked In" },
+                  { id: "not_clocked_in", label: "Not Clocked In" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setClockFilter(f.id as any)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer",
+                      clockFilter === f.id ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-600 border-slate-200"
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                  <tr>
+                    <th className="py-3 px-4">Staff Member</th>
+                    <th className="py-3 px-4">Assigned Teams</th>
+                    <th className="py-3 px-4">Clock-In Status</th>
+                    <th className="py-3 px-4 text-center">Active</th>
+                    <th className="py-3 px-4 text-center">Completed</th>
+                    <th className="py-3 px-4 text-center">Reports</th>
+                    <th className="py-3 px-4 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingStaff ? (
+                    <tr><td colSpan={7} className="py-10 text-center"><Loader2 className="size-5 animate-spin mx-auto text-indigo-600" /></td></tr>
+                  ) : filteredMembers.length === 0 ? (
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">No team members match your filter.</td></tr>
+                  ) : (
+                    filteredMembers.map((m: any) => (
+                      <tr key={m.employee_id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{m.employee_name}</div>
+                          <div className="text-[10px] text-slate-500">{m.designation} • {m.department}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          {m.teams?.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {m.teams.map((tm: any) => (
+                                <span key={tm.team_id} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                  {tm.team_name} ({tm.role_title})
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          {m.attendance_today?.is_clocked_in ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              <Clock className="size-3" /> In @ {m.attendance_today.clock_in_time}
+                            </span>
+                          ) : m.attendance_today?.clocked_out ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                              Out @ {m.attendance_today.clock_out_time}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              Not Clocked In
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-amber-700">{m.stats?.active_tasks ?? 0}</td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-emerald-700">{m.stats?.completed_tasks ?? 0}</td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-slate-700">{m.stats?.reports_submitted ?? 0}</td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setDrilldownEmpId(m.employee_id)}
+                            className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold hover:bg-indigo-100 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="size-3" /> Drill Down
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Facilitations & Task Budgets Tab */}
+        {activeTab === "facilitations" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-slate-500 font-medium">
+                Day-based staff facilitation allowances using business-defined budget types. Approving creates a linked Expenditure.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsFacModal(true)}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="size-3.5" /> Request Facilitation
+              </button>
+            </div>
+            <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                  <tr>
+                    <th className="py-3 px-4">Staff Member</th>
+                    <th className="py-3 px-4">Task</th>
+                    <th className="py-3 px-4">Budget Type</th>
+                    <th className="py-3 px-4 text-center">Days</th>
+                    <th className="py-3 px-4 text-right">Rate</th>
+                    <th className="py-3 px-4 text-right">Total (KES)</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {facilitations.length === 0 ? (
+                    <tr><td colSpan={8} className="py-10 text-center text-slate-400">No task facilitations requested yet.</td></tr>
+                  ) : (
+                    facilitations.map((f: any) => (
+                      <tr key={f.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-bold text-slate-900">{f.employee_name}</td>
+                        <td className="py-3 px-4">{f.task_title || `Task #${f.task}`}</td>
+                        <td className="py-3 px-4">{f.budget_type_name}</td>
+                        <td className="py-3 px-4 text-center font-mono">{f.days_assigned}</td>
+                        <td className="py-3 px-4 text-right font-mono">{Number(f.daily_rate).toLocaleString()}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">{Number(f.total_amount).toLocaleString()}</td>
+                        <td className="py-3 px-4">
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase",
+                            f.status === "Approved" || f.status === "Disbursed"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          )}>
+                            {f.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {f.status === "Pending" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await approveFacilitation.mutateAsync(f.id);
+                                toast.success("Facilitation approved & linked to Expenses");
+                              }}
+                              className="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Contracts Tab */}
+        {activeTab === "contracts" && (
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                <tr>
+                  <th className="py-3 px-4">Contract #</th>
+                  <th className="py-3 px-4">Client</th>
+                  <th className="py-3 px-4">Service Plan</th>
+                  <th className="py-3 px-4">Cycle</th>
+                  <th className="py-3 px-4 text-right">Amount (KES)</th>
+                  <th className="py-3 px-4">Next Billing</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {contracts.length === 0 ? (
+                  <tr><td colSpan={7} className="py-10 text-center text-slate-400">No service contracts created yet.</td></tr>
+                ) : (
+                  contracts.map((c: any) => (
+                    <tr key={c.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.contract_number}</td>
+                      <td className="py-3 px-4 font-bold">{c.client_name}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">{c.service_plan_name}</div>
+                        <div className="text-[10px] text-slate-400">{c.category_label}</div>
+                      </td>
+                      <td className="py-3 px-4 uppercase font-bold text-[10px]">{c.billing_cycle}</td>
+                      <td className="py-3 px-4 text-right font-mono font-bold">{Number(c.recurring_amount || 0).toLocaleString()}</td>
+                      <td className="py-3 px-4 text-slate-500">{c.next_billing_date || "—"}</td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await generateContractInvoice.mutateAsync({ contractId: c.id });
+                              toast.success(`Issued ${res.invoice_number} (KES ${Number(res.total).toLocaleString()}) & posted to GL`);
+                            } catch {
+                              toast.error("Failed to generate invoice");
+                            }
+                          }}
+                          className="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
+                        >
+                          Generate Invoice
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Reports Tab */}
+        {activeTab === "reports" && (
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                <tr>
+                  <th className="py-3 px-4">Task</th>
+                  <th className="py-3 px-4">Technician</th>
+                  <th className="py-3 px-4">Work Summary</th>
+                  <th className="py-3 px-4">Readings / Parts</th>
+                  <th className="py-3 px-4">Client Sign-Off</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {reports.length === 0 ? (
+                  <tr><td colSpan={5} className="py-10 text-center text-slate-400">No field reports submitted yet.</td></tr>
+                ) : (
+                  reports.map((r: any) => (
+                    <tr key={r.id}>
+                      <td className="py-3 px-4 font-bold text-slate-900">{r.task_title || `Task #${r.task}`}</td>
+                      <td className="py-3 px-4">{r.technician_name || "Field Tech"}</td>
+                      <td className="py-3 px-4 max-w-xs">{r.work_summary || r.comments}</td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
+                        {r.readings_notes || "—"} {r.parts_used_notes ? `• Parts: ${r.parts_used_notes}` : ""}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-emerald-700">{r.customer_signoff || "—"}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create Team Modal */}
+      {isTeamModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">New Service Team</h3>
+              <button type="button" onClick={() => setIsTeamModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form onSubmit={handleCreateTeam} className="p-6 space-y-3 text-xs">
+              <input required placeholder="Team Name (e.g. Fibre Splicing Crew A)" value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <input required placeholder="Specialty (e.g. Fibre ISP, Ventilator & BMS Automation)" value={teamForm.specialty} onChange={(e) => setTeamForm({ ...teamForm, specialty: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <select value={teamForm.lead} onChange={(e) => setTeamForm({ ...teamForm, lead: e.target.value })} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                <option value="">Select Team Lead (Optional)</option>
+                {employees.map((emp: any) => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}
+              </select>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsTeamModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Save Team</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Task Modal */}
+      {isTaskModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Assign Technician Task</h3>
+              <button type="button" onClick={() => setIsTaskModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form onSubmit={handleCreateTask} className="p-6 space-y-3 text-xs">
+              <input required placeholder="Task Title (e.g. Install 50Mbps Fibre at Westlands Plaza)" value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={taskForm.task_category}
+                  onChange={(e) => setTaskForm({ ...taskForm, task_category: e.target.value })}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                >
+                  <option value="">Select Category (or type below)...</option>
+                  {categories.map((c: any) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                <select value={taskForm.schedule_cadence} onChange={(e) => setTaskForm({ ...taskForm, schedule_cadence: e.target.value as any })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                  <option value="daily">Daily Schedule</option>
+                  <option value="weekly">Weekly Schedule</option>
+                  <option value="one_off">One-Off</option>
+                </select>
+              </div>
+              {!taskForm.task_category && (
+                <input
+                  placeholder="Custom category label (if not selected above)"
+                  value={taskForm.service_category}
+                  onChange={(e) => setTaskForm({ ...taskForm, service_category: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                />
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <select value={taskForm.team} onChange={(e) => setTaskForm({ ...taskForm, team: e.target.value })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                  <option value="">Select Team...</option>
+                  {teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <select value={taskForm.assigned_to} onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                  <option value="">Assign Technician...</option>
+                  {employees.map((emp: any) => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input placeholder="Customer / Client Name" value={taskForm.customer_name} onChange={(e) => setTaskForm({ ...taskForm, customer_name: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+                <input placeholder="Site Address" value={taskForm.site_address} onChange={(e) => setTaskForm({ ...taskForm, site_address: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              </div>
+              <textarea rows={2} placeholder="Scope / Instructions..." value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsTaskModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Assign Task</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Submit Field Report Modal */}
+      {reportTask && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Submit Field Report — {reportTask.title}</h3>
+              <button type="button" onClick={() => setReportTask(null)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form onSubmit={handleSubmitReport} className="p-6 space-y-3 text-xs">
+              <textarea required rows={3} placeholder="Work Summary *" value={reportForm.work_summary} onChange={(e) => setReportForm({ ...reportForm, work_summary: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+              <input placeholder="Technical Readings (e.g. -18 dBm RX, 420 CFM airflow)" value={reportForm.readings_notes} onChange={(e) => setReportForm({ ...reportForm, readings_notes: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono" />
+              <input placeholder="Parts / Hardware Used (e.g. 1x Huawei ONT, 45m Drop Cable)" value={reportForm.parts_used_notes} onChange={(e) => setReportForm({ ...reportForm, parts_used_notes: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+              <input placeholder="Customer Sign-off Name" value={reportForm.customer_signoff} onChange={(e) => setReportForm({ ...reportForm, customer_signoff: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setReportTask(null)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-emerald-600 text-white cursor-pointer">Submit &amp; Complete</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Task Categories Modal */}
+      {isCatModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Task Categories (Custom)</h3>
+              <button type="button" onClick={() => setIsCatModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <div className="p-6 space-y-4 text-xs">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newCatName.trim()) return;
+                  await createCategory.mutateAsync({ name: newCatName.trim(), description: newCatDesc.trim() });
+                  setNewCatName("");
+                  setNewCatDesc("");
+                  toast.success("Category added");
+                }}
+                className="space-y-2"
+              >
+                <input
+                  required
+                  placeholder="Category Name (e.g. Fibre Splicing, Ventilator Audit)"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                />
+                <div className="flex gap-2">
+                  <input
+                    placeholder="Description (optional)"
+                    value={newCatDesc}
+                    onChange={(e) => setNewCatDesc(e.target.value)}
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                  />
+                  <button type="submit" className="px-4 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">
+                    Add
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {categories.length === 0 ? (
+                  <p className="text-slate-400 text-center py-4">No custom categories defined yet.</p>
+                ) : (
+                  categories.map((c: any) => (
+                    <div key={c.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div>
+                        <span className="font-bold text-slate-900">{c.name}</span>
+                        {c.description && <span className="block text-[10px] text-slate-500">{c.description}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteCategory.mutate(c.id)}
+                        className="text-rose-600 hover:underline font-bold text-[11px] cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Service Contract Modal */}
+      {isContractModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">New Service / Subscription Contract</h3>
+              <button type="button" onClick={() => setIsContractModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await createContract.mutateAsync({
+                  client_name: contractForm.client_name,
+                  service_plan_name: contractForm.service_plan_name,
+                  category_label: contractForm.category_label || "Service Subscription",
+                  billing_cycle: contractForm.billing_cycle,
+                  recurring_amount: Number(contractForm.recurring_amount || 0),
+                  installation_fee: Number(contractForm.installation_fee || 0),
+                });
+                toast.success("Service contract created");
+                setIsContractModal(false);
+                setContractForm({ client_name: "", service_plan_name: "", category_label: "", billing_cycle: "monthly", recurring_amount: "", installation_fee: "" });
+              }}
+              className="p-6 space-y-3 text-xs"
+            >
+              <input required placeholder="Client / Subscriber Name" value={contractForm.client_name} onChange={(e) => setContractForm({ ...contractForm, client_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <input required placeholder="Plan / Contract (e.g. 50Mbps Fibre, Ventilator AMC)" value={contractForm.service_plan_name} onChange={(e) => setContractForm({ ...contractForm, service_plan_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <div className="grid grid-cols-2 gap-3">
+                <select value={contractForm.billing_cycle} onChange={(e) => setContractForm({ ...contractForm, billing_cycle: e.target.value as any })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="annual">Annual</option>
+                  <option value="one_off">One-Off</option>
+                </select>
+                <input required type="number" step="0.01" placeholder="Recurring Fee (KES)" value={contractForm.recurring_amount} onChange={(e) => setContractForm({ ...contractForm, recurring_amount: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold" />
+              </div>
+              <input type="number" step="0.01" placeholder="Setup / Installation Fee (Optional)" value={contractForm.installation_fee} onChange={(e) => setContractForm({ ...contractForm, installation_fee: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsContractModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-emerald-600 text-white cursor-pointer">Save Contract</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Staff Member Drilldown Modal */}
+      {drilldownEmpId !== null && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">
+                  {staffDetail?.employee?.name || "Staff Assignment & Attendance"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {staffDetail?.employee?.designation} • {staffDetail?.employee?.department}
+                </p>
+              </div>
+              <button type="button" onClick={() => setDrilldownEmpId(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 text-xs">
+              {loadingStaffDetail ? (
+                <div className="py-12 text-center"><Loader2 className="size-6 animate-spin mx-auto text-indigo-600" /></div>
+              ) : !staffDetail ? (
+                <div className="py-10 text-center text-slate-400">No staff details available.</div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {(staffDetail.teams || []).length === 0 ? (
+                      <span className="text-slate-400">Not assigned to any service team.</span>
+                    ) : (
+                      (staffDetail.teams || []).map((t: any) => (
+                        <span key={t.team_id} className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">
+                          {t.team_name} — {t.role_title}
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  <div>
+                    <h4 className="text-[10px] font-black uppercase text-slate-400 mb-2">Assigned Tasks ({staffDetail.tasks?.length || 0})</h4>
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-left">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 px-3">Task</th>
+                            <th className="py-2 px-3">Category</th>
+                            <th className="py-2 px-3">Cadence</th>
+                            <th className="py-2 px-3 text-right">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(staffDetail.tasks || []).length === 0 ? (
+                            <tr><td colSpan={4} className="py-6 text-center text-slate-400">No tasks assigned.</td></tr>
+                          ) : (
+                            (staffDetail.tasks || []).map((t: any) => (
+                              <tr key={t.id}>
+                                <td className="py-2 px-3 font-bold text-slate-900">{t.title || t.description}</td>
+                                <td className="py-2 px-3">{t.task_category_name || t.service_category}</td>
+                                <td className="py-2 px-3 uppercase text-[10px] font-bold">{t.schedule_cadence}</td>
+                                <td className="py-2 px-3 text-right font-bold uppercase text-[10px]">{t.status}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="text-[10px] font-black uppercase text-slate-400 mb-2">Recent Clock-In / Clock-Out History</h4>
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-left">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 px-3">Date</th>
+                            <th className="py-2 px-3">Clock In</th>
+                            <th className="py-2 px-3">Clock Out</th>
+                            <th className="py-2 px-3">Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(staffDetail.attendance_history || []).length === 0 ? (
+                            <tr><td colSpan={4} className="py-6 text-center text-slate-400">No attendance records.</td></tr>
+                          ) : (
+                            (staffDetail.attendance_history || []).map((a: any) => (
+                              <tr key={a.id}>
+                                <td className="py-2 px-3 font-mono">{a.date}</td>
+                                <td className="py-2 px-3 font-mono text-emerald-700 font-bold">{a.clock_in_time || "—"}</td>
+                                <td className="py-2 px-3 font-mono text-rose-700 font-bold">{a.clock_out_time || "Active"}</td>
+                                <td className="py-2 px-3 text-slate-500">{a.comments || "—"}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Business-Defined Budget Types Modal */}
+      {isBudgetTypeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Business Facilitation Budget Types</h3>
+              <button type="button" onClick={() => setIsBudgetTypeModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <div className="p-6 space-y-4 text-xs">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await createBudgetType.mutateAsync({
+                    name: btForm.name,
+                    rate_mode: btForm.rate_mode,
+                    default_rate: Number(btForm.default_rate || 0),
+                  });
+                  setBtForm({ name: "", rate_mode: "per_day", default_rate: "" });
+                  toast.success("Budget type added");
+                }}
+                className="space-y-2"
+              >
+                <input required placeholder="Budget Type (e.g. Per Diem, Fuel, Site Allowance)" value={btForm.name} onChange={(e) => setBtForm({ ...btForm, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+                <div className="grid grid-cols-3 gap-2">
+                  <select value={btForm.rate_mode} onChange={(e) => setBtForm({ ...btForm, rate_mode: e.target.value as any })} className="bg-white border border-slate-200 rounded-xl px-2 py-2 font-bold">
+                    <option value="per_day">Per Day</option>
+                    <option value="flat">Flat</option>
+                  </select>
+                  <input required type="number" step="0.01" placeholder="Default Rate" value={btForm.default_rate} onChange={(e) => setBtForm({ ...btForm, default_rate: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold" />
+                  <button type="submit" className="px-3 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Add</button>
+                </div>
+              </form>
+              <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                {budgetTypes.map((bt: any) => (
+                  <div key={bt.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div>
+                      <span className="font-bold text-slate-900">{bt.name}</span>
+                      <span className="block text-[10px] text-slate-500">{bt.rate_mode === "per_day" ? "Per Day" : "Flat"} • KES {Number(bt.default_rate).toLocaleString()}</span>
+                    </div>
+                    <button type="button" onClick={() => deleteBudgetType.mutate(bt.id)} className="text-rose-600 font-bold text-[11px] cursor-pointer">Delete</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request Task Facilitation Modal */}
+      {isFacModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Assign Task Facilitation / Budget</h3>
+              <button type="button" onClick={() => setIsFacModal(false)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await createFacilitation.mutateAsync({
+                  task: Number(facForm.task),
+                  employee: Number(facForm.employee),
+                  budget_type: Number(facForm.budget_type),
+                  days_assigned: Number(facForm.days_assigned || 1),
+                  daily_rate: Number(facForm.daily_rate || 0),
+                  notes: facForm.notes,
+                });
+                toast.success("Facilitation request created");
+                setIsFacModal(false);
+              }}
+              className="p-6 space-y-3 text-xs"
+            >
+              <select required value={facForm.task} onChange={(e) => setFacForm({ ...facForm, task: e.target.value })} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                <option value="">Select Task...</option>
+                {tasks.map((t: any) => <option key={t.id} value={t.id}>{t.title || `Task #${t.id}`}</option>)}
+              </select>
+              <select required value={facForm.employee} onChange={(e) => setFacForm({ ...facForm, employee: e.target.value })} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                <option value="">Select Staff / Technician...</option>
+                {employees.map((emp: any) => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}
+              </select>
+              <select
+                required
+                value={facForm.budget_type}
+                onChange={(e) => {
+                  const bt = budgetTypes.find((b: any) => String(b.id) === e.target.value);
+                  setFacForm({ ...facForm, budget_type: e.target.value, daily_rate: bt ? String(bt.default_rate) : facForm.daily_rate });
+                }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold"
+              >
+                <option value="">Select Budget Type...</option>
+                {budgetTypes.map((bt: any) => <option key={bt.id} value={bt.id}>{bt.name} ({bt.rate_mode})</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <input type="number" min={1} required placeholder="Days Assigned" value={facForm.days_assigned} onChange={(e) => setFacForm({ ...facForm, days_assigned: Number(e.target.value || 1) })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold" />
+                <input type="number" step="0.01" required placeholder="Daily / Flat Rate" value={facForm.daily_rate} onChange={(e) => setFacForm({ ...facForm, daily_rate: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold" />
+              </div>
+              <input placeholder="Notes (optional)" value={facForm.notes} onChange={(e) => setFacForm({ ...facForm, notes: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsFacModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Save Facilitation</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

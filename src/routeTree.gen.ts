@@ -18,8 +18,11 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as PosRouteImport } from './routes/pos'
 import { Route as LogisticsRouteImport } from './routes/logistics'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as InfrastructureRouteImport } from './routes/infrastructure'
 import { Route as FinancialsRouteImport } from './routes/financials'
+import { Route as FieldServiceRouteImport } from './routes/field-service'
 import { Route as CustomersRouteImport } from './routes/customers'
+import { Route as ConsultationsRouteImport } from './routes/consultations'
 import { Route as CompanyRouteImport } from './routes/company'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as IndexRouteImport } from './routes/index'
@@ -51,10 +54,12 @@ import { Route as HrShiftsRouteImport } from './routes/hr/shifts'
 import { Route as HrPayrollRouteImport } from './routes/hr/payroll'
 import { Route as HrLeaveRouteImport } from './routes/hr/leave'
 import { Route as HrEmployeesRouteImport } from './routes/hr/employees'
+import { Route as HrAttendanceRouteImport } from './routes/hr.attendance'
 import { Route as FinancialsSettingsRouteImport } from './routes/financials.settings'
 import { Route as FinancialsProfitAndLossRouteImport } from './routes/financials.profit-and-loss'
 import { Route as FinancialsLedgerRouteImport } from './routes/financials.ledger'
 import { Route as FinancialsExpensesRouteImport } from './routes/financials.expenses'
+import { Route as FinancialsCashFlowRouteImport } from './routes/financials.cash-flow'
 import { Route as FinancialsBalanceSheetRouteImport } from './routes/financials.balance-sheet'
 import { Route as FinancialsAccountsRouteImport } from './routes/financials.accounts'
 import { Route as AccommodationRoomsRouteImport } from './routes/accommodation/rooms'
@@ -106,14 +111,29 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InfrastructureRoute = InfrastructureRouteImport.update({
+  id: '/infrastructure',
+  path: '/infrastructure',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinancialsRoute = FinancialsRouteImport.update({
   id: '/financials',
   path: '/financials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FieldServiceRoute = FieldServiceRouteImport.update({
+  id: '/field-service',
+  path: '/field-service',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CustomersRoute = CustomersRouteImport.update({
   id: '/customers',
   path: '/customers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConsultationsRoute = ConsultationsRouteImport.update({
+  id: '/consultations',
+  path: '/consultations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompanyRoute = CompanyRouteImport.update({
@@ -271,6 +291,11 @@ const HrEmployeesRoute = HrEmployeesRouteImport.update({
   path: '/hr/employees',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HrAttendanceRoute = HrAttendanceRouteImport.update({
+  id: '/hr/attendance',
+  path: '/hr/attendance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinancialsSettingsRoute = FinancialsSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -289,6 +314,11 @@ const FinancialsLedgerRoute = FinancialsLedgerRouteImport.update({
 const FinancialsExpensesRoute = FinancialsExpensesRouteImport.update({
   id: '/expenses',
   path: '/expenses',
+  getParentRoute: () => FinancialsRoute,
+} as any)
+const FinancialsCashFlowRoute = FinancialsCashFlowRouteImport.update({
+  id: '/cash-flow',
+  path: '/cash-flow',
   getParentRoute: () => FinancialsRoute,
 } as any)
 const FinancialsBalanceSheetRoute = FinancialsBalanceSheetRouteImport.update({
@@ -321,8 +351,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
+  '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
+  '/field-service': typeof FieldServiceRoute
   '/financials': typeof FinancialsRouteWithChildren
+  '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
@@ -337,10 +370,12 @@ export interface FileRoutesByFullPath {
   '/accommodation/rooms': typeof AccommodationRoomsRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
+  '/financials/cash-flow': typeof FinancialsCashFlowRoute
   '/financials/expenses': typeof FinancialsExpensesRoute
   '/financials/ledger': typeof FinancialsLedgerRoute
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
+  '/hr/attendance': typeof HrAttendanceRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -374,7 +409,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
+  '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
+  '/field-service': typeof FieldServiceRoute
+  '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
@@ -388,10 +426,12 @@ export interface FileRoutesByTo {
   '/accommodation/rooms': typeof AccommodationRoomsRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
+  '/financials/cash-flow': typeof FinancialsCashFlowRoute
   '/financials/expenses': typeof FinancialsExpensesRoute
   '/financials/ledger': typeof FinancialsLedgerRoute
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
+  '/hr/attendance': typeof HrAttendanceRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -426,8 +466,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
+  '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
+  '/field-service': typeof FieldServiceRoute
   '/financials': typeof FinancialsRouteWithChildren
+  '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
@@ -442,10 +485,12 @@ export interface FileRoutesById {
   '/accommodation/rooms': typeof AccommodationRoomsRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
+  '/financials/cash-flow': typeof FinancialsCashFlowRoute
   '/financials/expenses': typeof FinancialsExpensesRoute
   '/financials/ledger': typeof FinancialsLedgerRoute
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
+  '/hr/attendance': typeof HrAttendanceRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -481,8 +526,11 @@ export interface FileRouteTypes {
     | '/'
     | '/changelog'
     | '/company'
+    | '/consultations'
     | '/customers'
+    | '/field-service'
     | '/financials'
+    | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
@@ -497,10 +545,12 @@ export interface FileRouteTypes {
     | '/accommodation/rooms'
     | '/financials/accounts'
     | '/financials/balance-sheet'
+    | '/financials/cash-flow'
     | '/financials/expenses'
     | '/financials/ledger'
     | '/financials/profit-and-loss'
     | '/financials/settings'
+    | '/hr/attendance'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -534,7 +584,10 @@ export interface FileRouteTypes {
     | '/'
     | '/changelog'
     | '/company'
+    | '/consultations'
     | '/customers'
+    | '/field-service'
+    | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
@@ -548,10 +601,12 @@ export interface FileRouteTypes {
     | '/accommodation/rooms'
     | '/financials/accounts'
     | '/financials/balance-sheet'
+    | '/financials/cash-flow'
     | '/financials/expenses'
     | '/financials/ledger'
     | '/financials/profit-and-loss'
     | '/financials/settings'
+    | '/hr/attendance'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -585,8 +640,11 @@ export interface FileRouteTypes {
     | '/'
     | '/changelog'
     | '/company'
+    | '/consultations'
     | '/customers'
+    | '/field-service'
     | '/financials'
+    | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
@@ -601,10 +659,12 @@ export interface FileRouteTypes {
     | '/accommodation/rooms'
     | '/financials/accounts'
     | '/financials/balance-sheet'
+    | '/financials/cash-flow'
     | '/financials/expenses'
     | '/financials/ledger'
     | '/financials/profit-and-loss'
     | '/financials/settings'
+    | '/hr/attendance'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -639,8 +699,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChangelogRoute: typeof ChangelogRoute
   CompanyRoute: typeof CompanyRoute
+  ConsultationsRoute: typeof ConsultationsRoute
   CustomersRoute: typeof CustomersRoute
+  FieldServiceRoute: typeof FieldServiceRoute
   FinancialsRoute: typeof FinancialsRouteWithChildren
+  InfrastructureRoute: typeof InfrastructureRoute
   LoginRoute: typeof LoginRoute
   LogisticsRoute: typeof LogisticsRoute
   PosRoute: typeof PosRoute
@@ -653,6 +716,7 @@ export interface RootRouteChildren {
   AccommodationBookingsRoute: typeof AccommodationBookingsRoute
   AccommodationFloorPlanRoute: typeof AccommodationFloorPlanRoute
   AccommodationRoomsRoute: typeof AccommodationRoomsRoute
+  HrAttendanceRoute: typeof HrAttendanceRoute
   HrEmployeesRoute: typeof HrEmployeesRoute
   HrLeaveRoute: typeof HrLeaveRoute
   HrPayrollRoute: typeof HrPayrollRoute
@@ -742,6 +806,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/infrastructure': {
+      id: '/infrastructure'
+      path: '/infrastructure'
+      fullPath: '/infrastructure'
+      preLoaderRoute: typeof InfrastructureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/financials': {
       id: '/financials'
       path: '/financials'
@@ -749,11 +820,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinancialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/field-service': {
+      id: '/field-service'
+      path: '/field-service'
+      fullPath: '/field-service'
+      preLoaderRoute: typeof FieldServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/customers': {
       id: '/customers'
       path: '/customers'
       fullPath: '/customers'
       preLoaderRoute: typeof CustomersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/consultations': {
+      id: '/consultations'
+      path: '/consultations'
+      fullPath: '/consultations'
+      preLoaderRoute: typeof ConsultationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/company': {
@@ -973,6 +1058,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HrEmployeesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hr/attendance': {
+      id: '/hr/attendance'
+      path: '/hr/attendance'
+      fullPath: '/hr/attendance'
+      preLoaderRoute: typeof HrAttendanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/financials/settings': {
       id: '/financials/settings'
       path: '/settings'
@@ -999,6 +1091,13 @@ declare module '@tanstack/react-router' {
       path: '/expenses'
       fullPath: '/financials/expenses'
       preLoaderRoute: typeof FinancialsExpensesRouteImport
+      parentRoute: typeof FinancialsRoute
+    }
+    '/financials/cash-flow': {
+      id: '/financials/cash-flow'
+      path: '/cash-flow'
+      fullPath: '/financials/cash-flow'
+      preLoaderRoute: typeof FinancialsCashFlowRouteImport
       parentRoute: typeof FinancialsRoute
     }
     '/financials/balance-sheet': {
@@ -1042,6 +1141,7 @@ declare module '@tanstack/react-router' {
 interface FinancialsRouteChildren {
   FinancialsAccountsRoute: typeof FinancialsAccountsRoute
   FinancialsBalanceSheetRoute: typeof FinancialsBalanceSheetRoute
+  FinancialsCashFlowRoute: typeof FinancialsCashFlowRoute
   FinancialsExpensesRoute: typeof FinancialsExpensesRoute
   FinancialsLedgerRoute: typeof FinancialsLedgerRoute
   FinancialsProfitAndLossRoute: typeof FinancialsProfitAndLossRoute
@@ -1052,6 +1152,7 @@ interface FinancialsRouteChildren {
 const FinancialsRouteChildren: FinancialsRouteChildren = {
   FinancialsAccountsRoute: FinancialsAccountsRoute,
   FinancialsBalanceSheetRoute: FinancialsBalanceSheetRoute,
+  FinancialsCashFlowRoute: FinancialsCashFlowRoute,
   FinancialsExpensesRoute: FinancialsExpensesRoute,
   FinancialsLedgerRoute: FinancialsLedgerRoute,
   FinancialsProfitAndLossRoute: FinancialsProfitAndLossRoute,
@@ -1085,8 +1186,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChangelogRoute: ChangelogRoute,
   CompanyRoute: CompanyRoute,
+  ConsultationsRoute: ConsultationsRoute,
   CustomersRoute: CustomersRoute,
+  FieldServiceRoute: FieldServiceRoute,
   FinancialsRoute: FinancialsRouteWithChildren,
+  InfrastructureRoute: InfrastructureRoute,
   LoginRoute: LoginRoute,
   LogisticsRoute: LogisticsRoute,
   PosRoute: PosRoute,
@@ -1099,6 +1203,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccommodationBookingsRoute: AccommodationBookingsRoute,
   AccommodationFloorPlanRoute: AccommodationFloorPlanRoute,
   AccommodationRoomsRoute: AccommodationRoomsRoute,
+  HrAttendanceRoute: HrAttendanceRoute,
   HrEmployeesRoute: HrEmployeesRoute,
   HrLeaveRoute: HrLeaveRoute,
   HrPayrollRoute: HrPayrollRoute,

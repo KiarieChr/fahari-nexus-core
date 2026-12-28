@@ -145,6 +145,7 @@ function SettingsPage() {
     enable_bar_mode: false,
     enable_hr_module: false,
     enable_accommodation_module: false,
+    enable_consultation_mode: false,
     tax_inclusive_pricing: false,
     require_manager_to_clear_cart: false,
     manager_pin: "0000",
@@ -206,6 +207,7 @@ function SettingsPage() {
         enable_bar_mode: company.enable_bar_mode || false,
         enable_hr_module: company.enable_hr_module || false,
         enable_accommodation_module: company.enable_accommodation_module || false,
+        enable_consultation_mode: company.enable_consultation_mode || false,
         tax_inclusive_pricing: company.tax_inclusive_pricing || false,
         require_manager_to_clear_cart: company.require_manager_to_clear_cart || false,
         manager_pin: company.manager_pin || "0000",
@@ -267,6 +269,7 @@ function SettingsPage() {
               enable_bar_mode: companyForm.enable_bar_mode,
               enable_hr_module: companyForm.enable_hr_module,
               enable_accommodation_module: companyForm.enable_accommodation_module,
+              enable_consultation_mode: companyForm.enable_consultation_mode,
               tax_inclusive_pricing: companyForm.tax_inclusive_pricing,
               require_manager_to_clear_cart: companyForm.require_manager_to_clear_cart,
               manager_pin: companyForm.manager_pin,
@@ -780,6 +783,23 @@ function SettingsPage() {
                       </span>
                       <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
                         Room booking, night audits, housekeeping, and guest folios.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_consultation_mode}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_consultation_mode: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Briefcase className="size-3.5 text-sky-600" /> Consultation &amp; Service Provision
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Advisory, Fibre ISP, Automation/Ventilator field teams, daily/weekly dispatch, and retainers.
                       </span>
                     </div>
                   </label>

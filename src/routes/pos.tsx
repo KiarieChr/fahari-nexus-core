@@ -48,6 +48,7 @@ import {
   useMpesaTransactions,
   useLinkMpesaTransaction,
   useUserProfile,
+  usePOSTerminals,
   useBranches,
   useLogActivity,
 } from "@/lib/api-hooks";
@@ -171,15 +172,18 @@ function PosPage() {
   const { data: categoriesData } = useCategories();
   const { data: tablesData } = useTables();
   const { data: customersData } = useCustomers();
+  const { data: posTerminals = [] } = usePOSTerminals();
 
   const [terminalId, setTerminalId] = useState<string>("");
+  const [terminalName, setTerminalName] = useState<string>("");
   useEffect(() => {
     let id = localStorage.getItem("fahari-terminal-id");
     if (!id) {
-      id = "TMN-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+      id = "POS-" + Math.random().toString(36).substring(2, 6).toUpperCase();
       localStorage.setItem("fahari-terminal-id", id);
     }
     setTerminalId(id);
+    setTerminalName(localStorage.getItem("fahari-terminal-name") || "");
   }, []);
 
   const [activeSection, setActiveSection] = useState<PosSection>("general");
@@ -447,6 +451,7 @@ function PosPage() {
   const { printElement } = usePrint();
   const billRef = useRef<HTMLDivElement>(null);
   const [lastCompletedBill, setLastCompletedBill] = useState<any>(null);
+  const [showReceiptPreview, setShowReceiptPreview] = useState(false);
 
   // Screen Wake Lock & PWA Offline Sync Engine
   useWakeLock(true);
@@ -557,18 +562,37 @@ function PosPage() {
         }
       }
 
+      const selectedCust = customers.find((c: any) => String(c.id) === String(selectedCustomerId));
+      const activeTerm = posTerminals.find((t: any) => t.code === terminalId);
       setLastCompletedBill({
-        billNumber: saleResult?.receipt_number || `BN-${Date.now().toString().slice(-6)}`,
+        billNumber: saleResult?.sale_number || saleResult?.receipt_number || `BN-${Date.now().toString().slice(-6)}`,
+        transactionId: saleResult?.sale_number || "",
         items: cart.map((i) => ({ name: i.name, quantity: i.quantity, price: i.selling_price })),
         subtotal,
         tax,
         total,
         tableNumber: selectedTableNumber || "Takeaway",
         staffName: profile?.username || "Cashier",
+        customerName: saleResult?.customer_name || selectedCust?.name || "",
+        customerPhone: saleResult?.customer_phone || selectedCust?.phone || "",
         paymentMethod: paymentMethod.toUpperCase(),
+        paymentStatus: paymentMethod === "credit" ? "UNPAID" : "PAID",
         amountPaid,
         changeAmount: Math.max(0, amountPaid - total),
+        debtAmount: paymentMethod === "credit" ? Math.max(0, total - amountPaid) : 0,
+        mpesaPhone: mpesaPhone || saleResult?.mpesa_phone || "",
+        mpesaTill: saleResult?.mpesa_till_number || activeTerm?.mpesa_till_number || "",
+        mpesaCode: saleResult?.mpesa_receipt_number || "",
+        terminalId: saleResult?.terminal_id || terminalId || "POS-01",
+        isEtimsEnabled: Boolean(saleResult?.etims_enabled || saleResult?.etims_cu_id),
+        kraPin: saleResult?.etims_kra_pin || company?.tax_id || "",
+        cuId: saleResult?.etims_cu_id || "",
+        serialNumber: saleResult?.etims_serial_number || activeTerm?.etims_serial_number || "",
+        qrUrl: saleResult?.etims_qr_url || "",
+        etimsMode: saleResult?.etims_mode || "",
+        etimsStatus: saleResult?.etims_status || "",
       });
+      setShowReceiptPreview(true);
 
       setCart([]);
       setShowCashCheckoutModal(false);
@@ -634,33 +658,107 @@ function PosPage() {
 
   return (
     <div className="flex h-screen bg-[#f1f5f9] overflow-hidden font-sans">
-      {/* Hidden Print Container */}
-      <div className="hidden">
-        {lastCompletedBill && (
-          <BillTemplate
-            ref={billRef}
-            businessName={company?.name || "Fahari Nexus"}
-            address={company?.address || ""}
-            phone={company?.phone || ""}
-            tableNumber={lastCompletedBill.tableNumber}
-            waiterName={lastCompletedBill.staffName}
-            staffName={lastCompletedBill.staffName}
-            billNumber={lastCompletedBill.billNumber}
-            items={lastCompletedBill.items}
-            subtotal={lastCompletedBill.subtotal}
-            tax={lastCompletedBill.tax}
-            total={lastCompletedBill.total}
-            paymentMethod={lastCompletedBill.paymentMethod}
-            amountPaid={lastCompletedBill.amountPaid}
-            changeAmount={lastCompletedBill.changeAmount}
-          />
-        )}
-      </div>
+      {/* Receipt Preview Modal */}
+      {showReceiptPreview && lastCompletedBill && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Receipt Preview — {lastCompletedBill.billNumber}</h3>
+              <button
+                type="button"
+                onClick={() => setShowReceiptPreview(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 bg-slate-100 flex justify-center">
+              <div className="bg-white shadow-sm rounded-lg overflow-hidden border border-slate-200">
+                <BillTemplate
+                  ref={billRef}
+                  businessName={company?.name || "Fahari Nexus"}
+                  address={company?.address || company?.primary_address || ""}
+                  phone={company?.phone || company?.phone_number || ""}
+                  tableNumber={lastCompletedBill.tableNumber}
+                  waiterName={lastCompletedBill.staffName}
+                  staffName={lastCompletedBill.staffName}
+                  billNumber={lastCompletedBill.billNumber}
+                  transactionId={lastCompletedBill.transactionId}
+                  customerName={lastCompletedBill.customerName}
+                  customerPhone={lastCompletedBill.customerPhone}
+                  items={lastCompletedBill.items}
+                  subtotal={lastCompletedBill.subtotal}
+                  tax={lastCompletedBill.tax}
+                  total={lastCompletedBill.total}
+                  paymentMethod={lastCompletedBill.paymentMethod}
+                  paymentStatus={lastCompletedBill.paymentStatus}
+                  amountPaid={lastCompletedBill.amountPaid}
+                  changeAmount={lastCompletedBill.changeAmount}
+                  debtAmount={lastCompletedBill.debtAmount}
+                  mpesaPhone={lastCompletedBill.mpesaPhone}
+                  mpesaTill={lastCompletedBill.mpesaTill}
+                  mpesaCode={lastCompletedBill.mpesaCode}
+                  terminalId={lastCompletedBill.terminalId || terminalId}
+                  isEtimsEnabled={lastCompletedBill.isEtimsEnabled}
+                  kraPin={lastCompletedBill.kraPin}
+                  cuId={lastCompletedBill.cuId}
+                  serialNumber={lastCompletedBill.serialNumber}
+                  qrUrl={lastCompletedBill.qrUrl}
+                  etimsMode={lastCompletedBill.etimsMode}
+                  etimsStatus={lastCompletedBill.etimsStatus}
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowReceiptPreview(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Done / New Sale
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (billRef.current) printElement(billRef.current);
+                }}
+                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" /> Print Receipt
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Catalog View */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header Navigation */}
         <header className="bg-white border-b border-slate-200/90 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-2xs z-20">
+          {posTerminals.length > 0 && (
+            <select
+              value={terminalId}
+              onChange={(e) => {
+                const code = e.target.value;
+                const found = posTerminals.find((t: any) => t.code === code);
+                setTerminalId(code);
+                setTerminalName(found?.name || "");
+                localStorage.setItem("fahari-terminal-id", code);
+                localStorage.setItem("fahari-terminal-name", found?.name || "");
+              }}
+              title={terminalName || "Select POS Terminal"}
+              className="h-9 px-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800"
+            >
+              {!posTerminals.some((t: any) => t.code === terminalId) && terminalId && (
+                <option value={terminalId}>{terminalId} (Device)</option>
+              )}
+              {posTerminals.map((t: any) => (
+                <option key={t.id} value={t.code}>
+                  {t.code} — {t.name}
+                </option>
+              ))}
+            </select>
+          )}
           {/* Section Switcher Pills */}
           <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/80">
             {(Object.keys(sectionConfig) as PosSection[]).map((sec) => {

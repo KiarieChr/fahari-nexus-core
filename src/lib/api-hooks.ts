@@ -763,6 +763,97 @@ export const useIncrementSalePrintCount = () => {
   });
 };
 
+export const useSaleReturns = (params?: any) => {
+  const selectedBranch = useBranchStore((s) => s.selectedBranch);
+  return useQuery({
+    queryKey: ["sale-returns", params, selectedBranch],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/sale-returns/", { params });
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+    enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+  });
+};
+
+export const useCreateSaleReturn = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      original_sale: number;
+      resolution_type: "cash_refund" | "credit_note" | "exchange";
+      refund_method: string;
+      reason?: string;
+      items: Array<{ original_sale_item: number; quantity_returned: number; condition: "resellable" | "damaged" | "expired" }>;
+      replacement_items?: Array<{ product: number; quantity: number; unit_price?: number }>;
+      exchange_payment_method?: string;
+    }) => {
+      const { data } = await api.post("/api/v1/sale-returns/", payload);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sales"] });
+      queryClient.invalidateQueries({ queryKey: ["sale-returns"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+    },
+  });
+};
+
+export const downloadSaleReturnPdf = async (returnId: number, filename?: string) => {
+  const response = await api.get(`/api/v1/sale-returns/${returnId}/pdf/`, { responseType: "blob" });
+  const blob = new Blob([response.data], { type: "application/pdf" });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || `credit-note-${returnId}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+};
+
+export const usePOSTerminals = () => {
+  return useQuery({
+    queryKey: ["pos-terminals"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/pos/terminals/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+    enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+  });
+};
+
+export const useCreatePOSTerminal = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      code: string;
+      name: string;
+      branch?: number | null;
+      mpesa_till_number?: string;
+      etims_serial_number?: string;
+    }) => {
+      const { data } = await api.post("/api/v1/pos/terminals/", payload);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pos-terminals"] });
+    },
+  });
+};
+
+export const useDeletePOSTerminal = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/api/v1/pos/terminals/${id}/`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pos-terminals"] });
+    },
+  });
+};
+
 export const useTables = () => {
   return useQuery<{ results: Table[] }>({
     queryKey: ["tables"],

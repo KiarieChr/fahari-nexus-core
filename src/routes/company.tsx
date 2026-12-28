@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -827,10 +827,39 @@ function CompanyPage() {
                       <CardDescription>Tax compliance and electronic invoicing.</CardDescription>
                     </div>
                   </div>
-                  <Switch checked={etims?.is_active} className="data-[state=checked]:bg-blue-600" />
+                  <Switch
+                    checked={!!etims?.is_active}
+                    disabled={isEtimsLocked}
+                    onCheckedChange={(val) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), is_active: val }))}
+                    className="data-[state=checked]:bg-blue-600"
+                  />
                 </div>
               </CardHeader>
-              <CardContent className="space-y-6 pt-0 px-6 lg:px-8 pb-10">
+              <CardContent className="space-y-4 pt-0 px-6 lg:px-8 pb-10">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Integration Mode</Label>
+                    <select
+                      value={etims?.integration_mode || "online"}
+                      disabled={isEtimsLocked}
+                      onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), integration_mode: e.target.value as "online" | "offline" }))}
+                      className="w-full h-10 rounded-md border border-input bg-muted/30 px-3 text-sm font-medium disabled:opacity-70"
+                    >
+                      <option value="online">Online (KRA OSCU API)</option>
+                      <option value="offline">Offline (Local VSCU / Queue)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Branch ID (bhfId)</Label>
+                    <Input
+                      placeholder="00"
+                      value={etims?.bhf_id || "00"}
+                      onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), bhf_id: e.target.value }))}
+                      disabled={isEtimsLocked}
+                      className="bg-muted/30 border-transparent focus:bg-background transition-all disabled:opacity-70"
+                    />
+                  </div>
+                </div>
                 <div className="space-y-2">
                   <Label className="text-sm font-medium">KRA PIN</Label>
                   <Input
@@ -842,7 +871,7 @@ function CompanyPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">Device Serial Number</Label>
+                  <Label className="text-sm font-medium">Control Unit Serial Number (CUSN)</Label>
                   <Input
                     value={etims?.serial_number || ""}
                     onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), serial_number: e.target.value }))}
@@ -850,8 +879,20 @@ function CompanyPage() {
                     className="bg-muted/30 border-transparent focus:bg-background transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                 </div>
+                {etims?.integration_mode === "offline" && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Local VSCU Endpoint URL (Optional)</Label>
+                    <Input
+                      placeholder="http://127.0.0.1:8088/vscu/saveSales"
+                      value={etims?.local_scu_url || ""}
+                      onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), local_scu_url: e.target.value }))}
+                      disabled={isEtimsLocked}
+                      className="bg-muted/30 border-transparent focus:bg-background transition-all disabled:opacity-70"
+                    />
+                  </div>
+                )}
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">API Key</Label>
+                  <Label className="text-sm font-medium">API Key / Communication Key</Label>
                   <Input
                     type="password"
                     value={etims?.api_key || ""}
@@ -860,13 +901,50 @@ function CompanyPage() {
                     className="bg-muted/30 border-transparent focus:bg-background transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                 </div>
-                <Button 
-                  onClick={handleUpdateEtims}
-                  disabled={isEtimsLocked}
-                  className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-all mt-4 disabled:opacity-50"
-                >
-                  Verify & Save eTIMS
-                </Button>
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={isEtimsLocked}
+                      checked={etims?.is_sandbox ?? true}
+                      onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), is_sandbox: e.target.checked }))}
+                    />
+                    Sandbox Mode
+                  </label>
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={isEtimsLocked}
+                      checked={etims?.auto_fiscalize_sales ?? true}
+                      onChange={(e) => setEtims(prev => ({ ...(prev || {} as EtimsConfig), auto_fiscalize_sales: e.target.checked }))}
+                    />
+                    Auto-Fiscalize Receipts &amp; Debt Bills
+                  </label>
+                </div>
+                <div className="flex gap-2 mt-4">
+                  <Button
+                    onClick={handleUpdateEtims}
+                    disabled={isEtimsLocked}
+                    className="flex-1 h-11 bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-all disabled:opacity-50"
+                  >
+                    Verify &amp; Save eTIMS
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      try {
+                        const { data } = await integrationsApi.syncOfflineEtims();
+                        toast.success(`eTIMS Sync: ${data.synced} submitted, ${data.failed} pending/failed`);
+                      } catch {
+                        toast.error("Failed to sync offline eTIMS queue");
+                      }
+                    }}
+                    className="h-11"
+                  >
+                    Sync Offline Queue
+                  </Button>
+                </div>
               </CardContent>
             </Card>
 
@@ -902,6 +980,39 @@ function CompanyPage() {
                 >
                   Add Bank Gateway
                 </Button>
+              </CardContent>
+            </Card>
+
+            {/* Facility & IoT Gateways Integration */}
+            <Card className="border-t-4 border-t-slate-900 shadow-lg border-muted/40">
+              <CardHeader className="pb-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="p-3 bg-slate-100 rounded-2xl">
+                      <Settings2 className="w-8 h-8 text-slate-800" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-xl">Facility &amp; IoT Gateways</CardTitle>
+                      <CardDescription>
+                        Edge gateways for HVAC, ventilation, elevators, cold rooms, and smart meters.
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    Ready
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="py-10 text-center px-8 space-y-5">
+                <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                  Register on-site edge gateways (MQTT, Modbus, BACnet/IP, KNX), rotate gateway secrets, and configure room or warehouse automation rules.
+                </p>
+                <Link
+                  to="/infrastructure"
+                  className="inline-flex items-center justify-center h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all"
+                >
+                  Open Smart Infrastructure Console
+                </Link>
               </CardContent>
             </Card>
           </div>

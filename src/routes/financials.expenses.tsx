@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useExpenses, useCreateExpense, useApproveExpense, useRejectExpense } from "@/lib/api-financials";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCompany } from "@/lib/api-hooks";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -20,6 +21,31 @@ function ExpensesPage() {
   const createExpense = useCreateExpense();
   const approveExpense = useApproveExpense();
   const rejectExpense = useRejectExpense();
+  const queryClient = useQueryClient();
+
+  const handleBulkCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const rows = lines.slice(1).map((line) => {
+        const [title, amount, utility_type, date_incurred, description] = line.split(",").map((c) => c?.trim() || "");
+        return { title, amount, utility_type: utility_type || "none", date_incurred: date_incurred || undefined, description };
+      }).filter((r) => r.title && Number(r.amount) > 0);
+      if (rows.length === 0) {
+        toast.error("No valid rows found. Format: title,amount,utility_type,date_incurred,description");
+        return;
+      }
+      const { data } = await api.post("/api/v1/accounting/expenses/bulk_import/", { rows });
+      toast.success(`Loaded ${data.imported_count} expenditure(s)`);
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
+    } catch {
+      toast.error("Failed to import expenditures CSV");
+    } finally {
+      e.target.value = "";
+    }
+  };
 
   const [isOpen, setIsOpen] = useState(false);
   const [voucherExpense, setVoucherExpense] = useState<any | null>(null);
@@ -136,6 +162,12 @@ function ExpensesPage() {
             <ArrowLeft className="size-3.5" />
             <span>Financials Hub</span>
           </Link>
+
+          <label className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors cursor-pointer">
+            <Download className="size-3.5 text-indigo-600" />
+            <span>Load CSV</span>
+            <input type="file" accept=".csv" onChange={handleBulkCsvUpload} className="hidden" />
+          </label>
 
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger asChild>

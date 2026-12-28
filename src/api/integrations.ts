@@ -26,9 +26,14 @@ export interface BankConfig {
 export interface EtimsConfig {
   id?: number;
   kra_pin: string;
+  bhf_id?: string;
   serial_number: string;
+  cmc_key?: string;
   api_key: string;
   endpoint_url: string;
+  local_scu_url?: string;
+  integration_mode?: "online" | "offline";
+  auto_fiscalize_sales?: boolean;
   is_active: boolean;
   is_sandbox: boolean;
 }
@@ -59,4 +64,8 @@ export const integrationsApi = {
     data.id
       ? api.put(`/api/v2/integrations/etims-config/${data.id}/`, data)
       : api.post("/api/v2/integrations/etims-config/", data),
+  getEtimsQueue: () => api.get<any[]>("/api/v1/integrations/etims-config/queue/"),
+  syncOfflineEtims: () => api.post<{ synced: number; failed: number; total_processed: number }>("/api/v1/integrations/etims-config/sync-offline/"),
+  fiscalizeSaleEtims: (saleId: number, forceOnline = false) =>
+    api.post("/api/v1/integrations/etims-config/fiscalize-sale/", { sale_id: saleId, force_online: forceOnline }),
 };

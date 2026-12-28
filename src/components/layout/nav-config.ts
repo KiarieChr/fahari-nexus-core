@@ -14,6 +14,9 @@ import {
   Wine,
   UserCheck,
   ShieldCheck,
+  Cpu,
+  Wrench,
+  Briefcase,
   type LucideIcon,
 } from "lucide-react";
 
@@ -85,6 +88,7 @@ export const navSections: NavSection[] = [
     icon: Users, // Reuse Users icon or import another one
     children: [
       { label: "Employees", to: "/hr/employees" },
+      { label: "Clock-In / Attendance", to: "/hr/attendance" },
       { label: "Shifts & Rota", to: "/hr/shifts" },
       { label: "Payroll", to: "/hr/payroll" },
       { label: "Leave", to: "/hr/leave" },
@@ -101,6 +105,9 @@ export const navSections: NavSection[] = [
     ],
   },
   { id: "logistics", label: "Logistics", icon: Truck, to: "/logistics" },
+  { id: "field-service", label: "Teams & Field Dispatch", icon: Wrench, to: "/field-service" },
+  { id: "consultations", label: "Consultations & Bills", icon: Briefcase, to: "/consultations" },
+  { id: "infrastructure", label: "Smart Infrastructure", icon: Cpu, to: "/infrastructure" },
   {
     id: "financials",
     label: "Financials",
@@ -111,6 +118,7 @@ export const navSections: NavSection[] = [
       { label: "Utilities & Expenses", to: "/financials/expenses" },
       { label: "Profit & Loss", to: "/financials/profit-and-loss" },
       { label: "Balance Sheet", to: "/financials/balance-sheet" },
+      { label: "Cash Flow & Cash Analysis", to: "/financials/cash-flow" },
       { label: "Ledger Report", to: "/financials/ledger" },
     ],
   },

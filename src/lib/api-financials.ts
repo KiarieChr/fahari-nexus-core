@@ -91,6 +91,26 @@ export const useLedgerReport = () => {
     },
   });
 };
+
+export const useCashFlowStatement = (period?: string) => {
+  return useQuery({
+    queryKey: ["cash-flow", period],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/accounting/reports/cash-flow/", { params: { period } });
+      return data;
+    },
+  });
+};
+
+export const useCashAnalysis = (period?: string) => {
+  return useQuery({
+    queryKey: ["cash-analysis", period],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/accounting/reports/cash-analysis/", { params: { period } });
+      return data;
+    },
+  });
+};
 export const useExpenses = (params?: any) => {
   return useQuery({
     queryKey: ["expenses", params],
@@ -138,20 +158,27 @@ export interface FinancialMappingData {
   restaurant_revenue_account?: number | null;
   bar_revenue_account?: number | null;
   accommodation_revenue_account?: number | null;
+  consulting_revenue_account?: number | null;
   cogs_wholesale_account?: number | null;
   cogs_retail_account?: number | null;
   cogs_food_account?: number | null;
   cogs_bar_account?: number | null;
+  subcontractor_cost_account?: number | null;
   write_off_expense_account?: number | null;
   expired_disposal_account?: number | null;
   accounts_payable_account?: number | null;
   accounts_receivable_account?: number | null;
   cash_account?: number | null;
   mpesa_account?: number | null;
+  retainer_liability_account?: number | null;
+  wht_receivable_account?: number | null;
+  wht_payable_account?: number | null;
   auto_post_sales: boolean;
   auto_recognize_cogs: boolean;
   auto_post_grn: boolean;
   auto_post_accommodation: boolean;
+  auto_recognize_retainers?: boolean;
+  enable_wht_on_invoices?: boolean;
 
   inventory_asset_account_name?: string;
   kitchen_inventory_account_name?: string;
@@ -161,16 +188,21 @@ export interface FinancialMappingData {
   restaurant_revenue_account_name?: string;
   bar_revenue_account_name?: string;
   accommodation_revenue_account_name?: string;
+  consulting_revenue_account_name?: string;
   cogs_wholesale_account_name?: string;
   cogs_retail_account_name?: string;
   cogs_food_account_name?: string;
   cogs_bar_account_name?: string;
+  subcontractor_cost_account_name?: string;
   write_off_expense_account_name?: string;
   expired_disposal_account_name?: string;
   accounts_payable_account_name?: string;
   accounts_receivable_account_name?: string;
   cash_account_name?: string;
   mpesa_account_name?: string;
+  retainer_liability_account_name?: string;
+  wht_receivable_account_name?: string;
+  wht_payable_account_name?: string;
 }
 
 export const useFinancialMapping = () => {
@@ -194,6 +226,22 @@ export const useUpdateFinancialMapping = () => {
       queryClient.invalidateQueries({ queryKey: ["financial-mapping"] });
       queryClient.invalidateQueries({ queryKey: ["profit-and-loss"] });
       queryClient.invalidateQueries({ queryKey: ["balance-sheet"] });
+    },
+  });
+};
+
+export const useApplyAccountingProfile = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (profile: "retail_wholesale" | "hospitality" | "consultation" | "mixed") => {
+      const { data } = await api.post("/api/v1/accounting/gl-mapping/apply-profile/", { profile });
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["financial-mapping"] });
+      queryClient.invalidateQueries({ queryKey: ["ledgers"] });
+      queryClient.invalidateQueries({ queryKey: ["account-types"] });
+      queryClient.invalidateQueries({ queryKey: ["company"] });
     },
   });
 };
@@ -230,6 +278,7 @@ export interface LedgerItem {
   parent_account?: number | null;
   parent_account_name?: string | null;
   description?: string;
+  is_group?: boolean;
   is_system?: boolean;
   total_debit?: string | number;
   total_credit?: string | number;

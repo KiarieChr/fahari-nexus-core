@@ -31,7 +31,10 @@ interface BillTemplateProps {
   invoiceNumber?: string;
   cuId?: string;
   isEtimsEnabled?: boolean;
+  etimsMode?: string;
+  etimsStatus?: string;
   customerName?: string;
+  customerPhone?: string;
   branchCode?: string;
   qrUrl?: string;
   // Payments
@@ -39,7 +42,21 @@ interface BillTemplateProps {
   paymentMethod?: string;
   amountPaid?: number;
   changeAmount?: number;
+  debtAmount?: number;
   mpesaCode?: string;
+  mpesaPhone?: string;
+  mpesaTill?: string;
+  transactionId?: string;
+}
+
+function maskPhoneNumber(raw?: string): string {
+  if (!raw) return "";
+  const s = String(raw).trim();
+  if (s.length <= 6) return s;
+  const visibleStart = s.startsWith("254") ? 6 : 4;
+  const visibleEnd = 3;
+  if (s.length <= visibleStart + visibleEnd) return s;
+  return `${s.slice(0, visibleStart)}${"*".repeat(s.length - visibleStart - visibleEnd)}${s.slice(-visibleEnd)}`;
 }
 
 const CODE39_MAP: Record<string, string> = {
@@ -117,14 +134,28 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
     invoiceNumber,
     cuId = "",
     isEtimsEnabled = false,
+    etimsMode = "",
+    etimsStatus = "",
     customerName,
+    customerPhone = "",
     branchCode = "05",
     qrUrl = "",
     paymentMethod = "cash",
     amountPaid,
     changeAmount,
+    debtAmount = 0,
     mpesaCode = "",
+    mpesaPhone = "",
+    mpesaTill = "",
+    transactionId = "",
   } = props;
+
+  const pmLower = (paymentMethod || "cash").toLowerCase();
+  const isDebtSale = pmLower === "credit" || debtAmount > 0 || props.paymentStatus === "UNPAID";
+  const isMpesaSale = pmLower.includes("mpesa") || pmLower === "mobile";
+  const saleTypeLabel = isDebtSale ? "Debt Sale #" : isMpesaSale ? "M-Pesa Sale #" : "Cash Sale #";
+  const maskedMpesa = maskPhoneNumber(mpesaPhone || customerPhone);
+  const txnDisplay = transactionId || mpesaCode || billNumber;
 
   const now = new Date();
   
@@ -191,13 +222,17 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
         )}
       </div>
 
-      {/* 2. Bill Number & Paid Stamp */}
+      {/* 2. Bill Number & Paid/Debt Stamp */}
       <div className="flex flex-col items-center my-1.5 space-y-1">
-        {props.paymentStatus === "PAID" && (
+        {isDebtSale ? (
+          <div className="border-2 border-black px-3 py-0.5 text-[10px] font-black tracking-[0.2em] uppercase">
+            *** DEBT SALE (UNPAID) ***
+          </div>
+        ) : props.paymentStatus === "PAID" ? (
           <div className="border-2 border-black px-3 py-0.5 text-[11px] font-black tracking-[0.25em] uppercase">
             *** PAID ***
           </div>
-        )}
+        ) : null}
         <span className="text-[10px] tracking-widest font-bold mt-0.5 uppercase">{billNumber}</span>
         <Barcode value={billNumber} />
       </div>
@@ -217,9 +252,15 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
           </div>
         )}
         <div className="flex justify-between">
-          <span>Till No. : {terminalId}</span>
-          <span>Cash Sale # : {billNumber}</span>
+          <span>Terminal : {terminalId}</span>
+          <span>{saleTypeLabel} : {billNumber}</span>
         </div>
+        {mpesaTill && (
+          <div className="flex justify-between font-bold">
+            <span>M-Pesa Till / Paybill :</span>
+            <span>{mpesaTill}</span>
+          </div>
+        )}
         <div className="flex justify-between font-bold">
           <span>Date : {formattedDate}</span>
           <span>Time : {formattedTime}</span>
@@ -227,23 +268,29 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
         </div>
       </div>
 
-      {/* Customer Info (Omitted completely if not passed) */}
-      {(customerName || buyerPin) && (
-        <div className="text-[9px] space-y-0.5 mb-2 border-b border-dotted border-black pb-2">
-          {customerName && (
-            <div className="flex justify-between font-bold">
-              <span>CUSTOMER:</span>
-              <span className="uppercase">{customerName}</span>
-            </div>
-          )}
-          {buyerPin && (
-            <div className="flex justify-between">
-              <span>BUYER PIN:</span>
-              <span className="font-bold">{buyerPin}</span>
-            </div>
-          )}
+      {/* Customer & Transaction Info */}
+      <div className="text-[9px] space-y-0.5 mb-2 border-b border-dotted border-black pb-2">
+        <div className="flex justify-between font-bold">
+          <span>CUSTOMER:</span>
+          <span className="uppercase">{customerName || "Walk-in Customer"}</span>
         </div>
-      )}
+        {(isDebtSale && (customerPhone || maskedMpesa)) && (
+          <div className="flex justify-between">
+            <span>CUST. PHONE:</span>
+            <span className="font-bold">{customerPhone || maskedMpesa}</span>
+          </div>
+        )}
+        <div className="flex justify-between">
+          <span>TXN ID:</span>
+          <span className="font-bold uppercase">{txnDisplay}</span>
+        </div>
+        {buyerPin && (
+          <div className="flex justify-between">
+            <span>BUYER PIN:</span>
+            <span className="font-bold">{buyerPin}</span>
+          </div>
+        )}
+      </div>
 
       {/* 4. Item List Header */}
       <div className="border-b border-dashed border-black pb-1 mb-1 font-bold text-[9px] flex justify-between">
@@ -287,12 +334,12 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
         
         {/* Dynamic Payment Details */}
         <div className="flex justify-between font-black">
-          <span className="uppercase">{paymentMethod === "mpesa" ? "MPESA" : paymentMethod === "credit" ? "CREDIT" : "CASH"} :</span>
+          <span className="uppercase">{isMpesaSale ? "MPESA" : isDebtSale ? "DEBT / CREDIT" : "CASH"} :</span>
           <span>{total.toFixed(2)}</span>
         </div>
 
         {/* Card or Cash Change Details */}
-        {paymentMethod === "cash" && amountPaid !== undefined && (
+        {!isMpesaSale && !isDebtSale && amountPaid !== undefined && (
           <div className="space-y-0.5 border-t border-dotted border-black/30 pt-1 mt-1 text-[8px]">
             <div className="flex justify-between font-bold">
               <span>CASH PAID :</span>
@@ -305,16 +352,25 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
           </div>
         )}
 
-        {paymentMethod === "credit" && customerName && (
-          <div className="text-[8px] border-t border-dotted border-black/30 pt-1 mt-1 text-center font-bold">
-            *** CREDIT CHARGED TO: {customerName.toUpperCase()} ***
+        {isDebtSale && (
+          <div className="text-[8px] border-t border-dotted border-black/30 pt-1 mt-1 text-center font-bold space-y-0.5">
+            <div>*** DEBT SALE — CREDIT ACCOUNT ***</div>
+            <div>CHARGED TO: {(customerName || "CREDIT CUSTOMER").toUpperCase()}</div>
+            {debtAmount > 0 && (
+              <div className="font-extrabold">BALANCE DUE: KES {debtAmount.toFixed(2)}</div>
+            )}
           </div>
         )}
 
-        {paymentMethod === "mpesa" && (
+        {isMpesaSale && (
           <div className="text-[8px] border-t border-dotted border-black/30 pt-1 mt-1 text-center font-bold space-y-0.5">
             <div>*** MPESA TRANSACTION VERIFIED ***</div>
-            {mpesaCode && <div className="text-[9px] uppercase tracking-wider font-extrabold">REF: {mpesaCode}</div>}
+            {maskedMpesa && <div>PHONE: {maskedMpesa}</div>}
+            {(mpesaCode || txnDisplay) && (
+              <div className="text-[9px] uppercase tracking-wider font-extrabold">
+                REF / TXN: {mpesaCode || txnDisplay}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -332,13 +388,25 @@ export const BillTemplate = React.forwardRef<HTMLDivElement, BillTemplateProps>(
           <span className="w-[15%]">A</span>
           <span className="w-[20%] text-center">16</span>
           <span className="w-[35%] text-right">{computedVatableAmt.toFixed(2)}</span>
-          <span className="w-[30%] text-right font-bold">{computedVatAmt.toFixed(4)}</span>
+          <span className="w-[30%] text-right font-bold">{computedVatAmt.toFixed(2)}</span>
         </div>
       </div>
 
       {/* 8. KRA eTIMS Structured Box */}
       {isEtimsEnabled && (
         <div className="border border-black p-2 rounded my-3 text-[7.5px] leading-tight space-y-1 font-semibold">
+          {debtAmount > 0 && (
+            <div className="flex justify-between border-b border-black/30 pb-0.5 mb-0.5">
+              <span>DEBT / BALANCE DUE:</span>
+              <span className="font-bold">KES {debtAmount.toLocaleString("en-KE", { minimumFractionDigits: 2 })}</span>
+            </div>
+          )}
+          {(etimsMode || etimsStatus) && (
+            <div className="flex justify-between uppercase">
+              <span>eTIMS MODE:</span>
+              <span className="font-bold">{etimsMode || "online"} ({etimsStatus === "queued_offline" ? "QUEUED OFFLINE" : etimsStatus || "SUBMITTED"})</span>
+            </div>
+          )}
           {cuId && (
             <div className="flex justify-between">
               <span>TSIN:</span>

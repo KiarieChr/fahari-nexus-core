@@ -24,6 +24,7 @@ import {
 import {
   useFinancialMapping,
   useUpdateFinancialMapping,
+  useApplyAccountingProfile,
   useLedgers,
   useSyncSalesLedger,
   useSyncAccommodationLedger,
@@ -46,6 +47,7 @@ function FinancialSettingsPage() {
   const { data: mapping, isLoading: loadingMapping, refetch } = useFinancialMapping();
   const { data: ledgersData, isLoading: loadingLedgers } = useLedgers();
   const updateMappingMutation = useUpdateFinancialMapping();
+  const applyProfileMutation = useApplyAccountingProfile();
   const syncSalesMutation = useSyncSalesLedger();
   const syncAccommodationMutation = useSyncAccommodationLedger();
 
@@ -173,6 +175,49 @@ function FinancialSettingsPage() {
               )}
               <span>{hasChanges ? "Save GL Configuration" : "Saved"}</span>
             </button>
+          </div>
+        </div>
+
+        {/* Business Accounting Profile & Consultation Setup */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-black text-slate-900">Business Accounting Profile &amp; COA Template</h3>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Seed an industry-aligned Chart of Accounts hierarchy and auto-wire GL mappings for your business model.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={applyProfileMutation.isPending}
+              onClick={async () => {
+                try {
+                  const res = await applyProfileMutation.mutateAsync("consultation");
+                  toast.success(`Consultation COA & GL Mapping applied (${res?.created_count ?? 0} accounts seeded)`);
+                  refetch();
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.detail || "Failed to apply consultation profile");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="size-3.5" />
+              {applyProfileMutation.isPending ? "Applying..." : "Apply Consultation Setup"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60">
+              <p className="font-black text-slate-900">Retail &amp; Wholesale</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Merchandise inventory, POS channels, COGS &amp; stock write-offs.</p>
+            </div>
+            <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60">
+              <p className="font-black text-slate-900">Hospitality &amp; Lodge</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Restaurant, Bar, Kitchen COGS, and Room Accommodation revenue.</p>
+            </div>
+            <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/50">
+              <p className="font-black text-indigo-950">Consultation &amp; Services</p>
+              <p className="text-[11px] text-indigo-700 mt-0.5">Advisory fees, Unearned Retainers, WHT 5%, WIP &amp; Subcontractors.</p>
+            </div>
           </div>
         </div>
 
@@ -641,6 +686,110 @@ function FinancialSettingsPage() {
                   <option key={l.id} value={l.id}>
                     {l.code} - {l.name}
                   </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 6: Consultation & Professional Services GL Mapping */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-2.5 pb-3 border-b border-slate-100 flex-wrap">
+            <div>
+              <h3 className="text-sm font-black text-slate-900">Consultation &amp; Professional Services Mapping</h3>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Map advisory fees, client retainers, withholding tax (WHT), and subcontractor direct costs.
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!formState.auto_recognize_retainers}
+                  onChange={(e) => handleChange("auto_recognize_retainers", e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 size-4"
+                />
+                Auto-Recognize Retainers
+              </label>
+              <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!formState.enable_wht_on_invoices}
+                  onChange={(e) => handleChange("enable_wht_on_invoices", e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 size-4"
+                />
+                Enable WHT on Invoices
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Consulting &amp; Advisory Revenue</label>
+              <select
+                value={formState.consulting_revenue_account || ""}
+                onChange={(e) => handleChange("consulting_revenue_account", Number(e.target.value) || null)}
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">Default (4110 Consulting &amp; Advisory Fees)</option>
+                {revenueLedgers.map((l: any) => (
+                  <option key={l.id} value={l.id}>{l.code} - {l.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Unearned Client Retainers (Liability)</label>
+              <select
+                value={formState.retainer_liability_account || ""}
+                onChange={(e) => handleChange("retainer_liability_account", Number(e.target.value) || null)}
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">Default (2140 Unearned Client Retainers)</option>
+                {liabilityLedgers.map((l: any) => (
+                  <option key={l.id} value={l.id}>{l.code} - {l.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Subcontractor &amp; Associate Cost</label>
+              <select
+                value={formState.subcontractor_cost_account || ""}
+                onChange={(e) => handleChange("subcontractor_cost_account", Number(e.target.value) || null)}
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">Default (5110 Subcontractor &amp; Associate Fees)</option>
+                {expenseLedgers.map((l: any) => (
+                  <option key={l.id} value={l.id}>{l.code} - {l.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">WHT Receivable (Client Deductions)</label>
+              <select
+                value={formState.wht_receivable_account || ""}
+                onChange={(e) => handleChange("wht_receivable_account", Number(e.target.value) || null)}
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">Default (1140 Withholding Tax Receivable)</option>
+                {assetLedgers.map((l: any) => (
+                  <option key={l.id} value={l.id}>{l.code} - {l.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">WHT Payable (Vendor Deductions)</label>
+              <select
+                value={formState.wht_payable_account || ""}
+                onChange={(e) => handleChange("wht_payable_account", Number(e.target.value) || null)}
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">Default (2130 Withholding Tax Payable)</option>
+                {liabilityLedgers.map((l: any) => (
+                  <option key={l.id} value={l.id}>{l.code} - {l.name}</option>
                 ))}
               </select>
             </div>

@@ -22,8 +22,17 @@ import {
   Receipt,
   ArrowRight,
   ShieldCheck,
+  RotateCcw,
 } from "lucide-react";
-import { useSales, useIncrementSalePrintCount, useCompany } from "@/lib/api-hooks";
+import {
+  useSales,
+  useIncrementSalePrintCount,
+  useCompany,
+  useSaleReturns,
+  useCreateSaleReturn,
+  downloadSaleReturnPdf,
+  useProducts,
+} from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -117,10 +126,91 @@ function SalesPage() {
   const [page, setPage] = useState(1);
   const [selectedSale, setSelectedSale] = useState<any>(null);
   const [previewSale, setPreviewSale] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState<"sales" | "returns">("sales");
+
+  // Return / Refund / Exchange Modal state
+  const [returnModalSale, setReturnModalSale] = useState<any>(null);
+  const [retQuantities, setRetQuantities] = useState<Record<number, number>>({});
+  const [retConditions, setRetConditions] = useState<Record<number, "resellable" | "damaged" | "expired">>({});
+  const [resolutionType, setResolutionType] = useState<"cash_refund" | "credit_note" | "exchange">("cash_refund");
+  const [refundMethod, setRefundMethod] = useState<string>("cash");
+  const [retReason, setRetReason] = useState<string>("");
+  const [replacementItems, setReplacementItems] = useState<Array<{ product: number; name: string; unit_price: number; quantity: number }>>([]);
+  const [repProductSearch, setRepProductSearch] = useState<string>("");
 
   const incrementPrintCount = useIncrementSalePrintCount();
   const { printElement } = usePrint();
   const { data: company } = useCompany();
+  const { data: saleReturns = [] } = useSaleReturns();
+  const createSaleReturn = useCreateSaleReturn();
+  const { data: productsData } = useProducts({ search: repProductSearch || undefined });
+  const catalogProducts = useMemo(() => {
+    if (!productsData) return [];
+    return Array.isArray(productsData) ? productsData : (productsData as any).results || [];
+  }, [productsData]);
+
+  const openReturnModal = (sale: any) => {
+    const qMap: Record<number, number> = {};
+    const cMap: Record<number, "resellable" | "damaged" | "expired"> = {};
+    (sale.items || []).forEach((it: any) => {
+      qMap[it.id] = 0;
+      cMap[it.id] = "resellable";
+    });
+    setRetQuantities(qMap);
+    setRetConditions(cMap);
+    setResolutionType(sale.order_type === "wholesale" ? "credit_note" : "cash_refund");
+    setRefundMethod(sale.order_type === "wholesale" ? "debt_offset" : "cash");
+    setRetReason("");
+    setReplacementItems([]);
+    setSelectedSale(null);
+    setReturnModalSale(sale);
+  };
+
+  const returnTotalPreview = useMemo(() => {
+    if (!returnModalSale) return 0;
+    return (returnModalSale.items || []).reduce((acc: number, it: any) => {
+      const q = retQuantities[it.id] || 0;
+      return acc + q * Number(it.unit_price || 0);
+    }, 0);
+  }, [returnModalSale, retQuantities]);
+
+  const replacementTotalPreview = useMemo(() => {
+    return replacementItems.reduce((acc, r) => acc + r.unit_price * r.quantity, 0);
+  }, [replacementItems]);
+
+  const handleSubmitReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnModalSale) return;
+    const itemsPayload = (returnModalSale.items || [])
+      .filter((it: any) => (retQuantities[it.id] || 0) > 0)
+      .map((it: any) => ({
+        original_sale_item: it.id,
+        quantity_returned: retQuantities[it.id],
+        condition: retConditions[it.id] || "resellable",
+      }));
+    if (itemsPayload.length === 0) {
+      toast.error("Select at least one item quantity to return.");
+      return;
+    }
+    try {
+      const res = await createSaleReturn.mutateAsync({
+        original_sale: returnModalSale.id,
+        resolution_type: resolutionType,
+        refund_method: resolutionType === "exchange" ? "store_credit" : refundMethod,
+        reason: retReason,
+        items: itemsPayload,
+        replacement_items:
+          resolutionType === "exchange"
+            ? replacementItems.map((r) => ({ product: r.product, quantity: r.quantity, unit_price: r.unit_price }))
+            : undefined,
+      });
+      toast.success(`Processed ${res.return_number} (KES ${Number(res.total_refund_amount || 0).toLocaleString()})`);
+      setReturnModalSale(null);
+      setSelectedSale(null);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err?.response?.data?.detail || "Failed to process return");
+    }
+  };
 
   const { data, isLoading } = useSales({
     search: search || undefined,
@@ -494,6 +584,19 @@ function SalesPage() {
                     </td>
                     <td className="py-3.5 px-4 sm:px-6 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {sale.status !== "cancelled" && sale.status !== "refunded" && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openReturnModal(sale);
+                            }}
+                            className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+                            title="Return / Refund / Exchange"
+                          >
+                            <RotateCcw className="size-4" />
+                          </button>
+                        )}
                         <button
                           onClick={(e) => handleDirectPrint(e, sale)}
                           className={cn(
@@ -608,14 +711,26 @@ function SalesPage() {
                         : "Ready for receipt generation."}
                     </p>
                   </div>
-                  <button
-                    onClick={handlePrint}
-                    disabled={incrementPrintCount.isPending}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Printer className="size-3.5" />
-                    <span>{selectedSale.receipt_printed ? "Reprint" : "Print"}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {selectedSale.status !== "cancelled" && selectedSale.status !== "refunded" && (
+                      <button
+                        type="button"
+                        onClick={() => openReturnModal(selectedSale)}
+                        className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="size-3.5" />
+                        <span>Return / Exchange</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={handlePrint}
+                      disabled={incrementPrintCount.isPending}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Printer className="size-3.5" />
+                      <span>{selectedSale.receipt_printed ? "Reprint" : "Print"}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Items In Order */}
@@ -730,7 +845,10 @@ function SalesPage() {
                   waiterName="Cashier"
                   staffName={previewSale.cashier_name || "Staff"}
                   billNumber={previewSale.sale_number}
-                  paymentStatus={previewSale.status === "completed" ? "PAID" : "UNPAID"}
+                  transactionId={previewSale.sale_number}
+                  customerName={previewSale.customer_name || ""}
+                  customerPhone={previewSale.customer_phone || ""}
+                  paymentStatus={Number(previewSale.debt_amount || 0) > 0 || previewSale.payment_method === "credit" ? "UNPAID" : previewSale.status === "completed" ? "PAID" : "UNPAID"}
                   items={(previewSale.items || []).map((item: any) => ({
                     name: item.product_name,
                     quantity: item.quantity,
@@ -739,16 +857,22 @@ function SalesPage() {
                   subtotal={Number(previewSale.subtotal)}
                   tax={Number(previewSale.tax_amount)}
                   total={Number(previewSale.total)}
-                  kraPin={previewSale.kra_pin || company?.tax_id || ""}
-                  isEtimsEnabled={!!previewSale.serial_number}
-                  serialNumber={previewSale.serial_number || ""}
+                  kraPin={previewSale.etims_kra_pin || previewSale.kra_pin || company?.tax_id || ""}
+                  isEtimsEnabled={Boolean(previewSale.etims_enabled || previewSale.etims_cu_id || previewSale.serial_number)}
+                  cuId={previewSale.etims_cu_id || ""}
+                  serialNumber={previewSale.etims_serial_number || previewSale.serial_number || ""}
+                  etimsMode={previewSale.etims_mode || ""}
+                  etimsStatus={previewSale.etims_status || ""}
                   paymentMethod={previewSale.payment_method}
                   amountPaid={Number(previewSale.amount_paid || previewSale.total)}
                   changeAmount={Number(previewSale.change_amount || 0)}
+                  debtAmount={Number(previewSale.debt_amount || 0)}
+                  mpesaPhone={previewSale.mpesa_phone || ""}
+                  mpesaTill={previewSale.mpesa_till_number || ""}
                   mpesaCode={previewSale.mpesa_receipt_number || previewSale.mpesa_code || ""}
                   branchCode={previewSale.branch_code || "05"}
-                  qrUrl={previewSale.qr_code_url || previewSale.qr_url}
-                  terminalId={previewSale.terminal_id || previewSale.terminal || "TMN-DEFAULT"}
+                  qrUrl={previewSale.etims_qr_url || previewSale.qr_code_url || previewSale.qr_url}
+                  terminalId={previewSale.terminal_id || previewSale.terminal || "POS-01"}
                 />
               </div>
             </div>
@@ -771,6 +895,269 @@ function SalesPage() {
                 <span>{previewSale.receipt_printed ? "Print Copy" : "Print Receipt"}</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Returns & Credit Notes Register Card */}
+      {saleReturns.length > 0 && (
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden mt-6">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <RotateCcw className="size-4 text-amber-600" />
+                Returns, Credit Notes &amp; Exchanges ({saleReturns.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">Completed customer returns with restock and GL credit note postings.</p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                <tr>
+                  <th className="py-3 px-4">Return #</th>
+                  <th className="py-3 px-4">Original Sale</th>
+                  <th className="py-3 px-4">Resolution</th>
+                  <th className="py-3 px-4">Method</th>
+                  <th className="py-3 px-4 text-right">Refund / Credit</th>
+                  <th className="py-3 px-4 text-right">Credit Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {saleReturns.map((sr: any) => (
+                  <tr key={sr.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">{sr.return_number}</td>
+                    <td className="py-3 px-4 font-mono text-indigo-600">
+                      {sr.original_sale_number}
+                      {sr.replacement_sale_number && (
+                        <span className="ml-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                          → {sr.replacement_sale_number}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 capitalize">{String(sr.resolution_type || "").replace("_", " ")}</td>
+                    <td className="py-3 px-4 capitalize">{String(sr.refund_method || "").replace("_", " ")}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                      KES {Number(sr.total_refund_amount || 0).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => downloadSaleReturnPdf(sr.id, `${sr.return_number}.pdf`)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                      >
+                        <Download className="size-3" /> PDF
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Return / Refund / Product Exchange Modal */}
+      {returnModalSale && (
+        <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <RotateCcw className="size-4 text-amber-600" />
+                  Return / Refund / Exchange — {returnModalSale.sale_number}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {returnModalSale.customer_name || "Walk-in Customer"} • {returnModalSale.order_type === "wholesale" ? "Wholesale" : "Retail"}
+                </p>
+              </div>
+              <button type="button" onClick={() => setReturnModalSale(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+                <XCircle className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReturn} className="p-6 space-y-5 text-xs">
+              {/* Items to return */}
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-400 block mb-2">1. Select Returned Items &amp; Condition</label>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                      <tr>
+                        <th className="py-2 px-3">Product</th>
+                        <th className="py-2 px-3 text-center">Max Qty</th>
+                        <th className="py-2 px-3 text-center">Return Qty</th>
+                        <th className="py-2 px-3">Condition</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(returnModalSale.items || []).map((it: any) => {
+                        const maxQty = it.returnable_quantity ?? it.quantity;
+                        return (
+                          <tr key={it.id}>
+                            <td className="py-2 px-3 font-bold text-slate-900">
+                              {it.product_name}
+                              <span className="block text-[10px] text-slate-400 font-normal">KES {Number(it.unit_price).toLocaleString()} each</span>
+                            </td>
+                            <td className="py-2 px-3 text-center font-mono">{maxQty}</td>
+                            <td className="py-2 px-3 text-center">
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxQty}
+                                value={retQuantities[it.id] || 0}
+                                onChange={(e) =>
+                                  setRetQuantities({
+                                    ...retQuantities,
+                                    [it.id]: Math.min(maxQty, Math.max(0, Number(e.target.value || 0))),
+                                  })
+                                }
+                                className="w-16 text-center bg-slate-50 border border-slate-200 rounded-lg py-1 font-mono font-bold"
+                              />
+                            </td>
+                            <td className="py-2 px-3">
+                              <select
+                                value={retConditions[it.id] || "resellable"}
+                                onChange={(e) => setRetConditions({ ...retConditions, [it.id]: e.target.value as any })}
+                                className="bg-white border border-slate-200 rounded-lg px-2 py-1 font-bold"
+                              >
+                                <option value="resellable">Resellable (Restock)</option>
+                                <option value="damaged">Damaged (Write-Off)</option>
+                                <option value="expired">Expired (Disposal)</option>
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Resolution Type */}
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-400 block mb-2">2. Resolution &amp; Settlement</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: "cash_refund", label: "Money Back" },
+                    { id: "credit_note", label: "Credit Note / Debt" },
+                    { id: "exchange", label: "Exchange Goods" },
+                  ].map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setResolutionType(r.id as any)}
+                      className={cn(
+                        "py-2 px-3 rounded-xl font-bold border text-center cursor-pointer",
+                        resolutionType === r.id ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-700 border-slate-200"
+                      )}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {resolutionType === "cash_refund" && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Refund Method</label>
+                  <select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                    <option value="cash">Cash Drawer</option>
+                    <option value="mobile">M-Pesa / Mobile Money</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                  </select>
+                </div>
+              )}
+
+              {resolutionType === "credit_note" && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Credit Allocation</label>
+                  <select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
+                    <option value="debt_offset">Offset Customer Debt / Receivable (Wholesale)</option>
+                    <option value="store_credit">Issue Store Credit Balance</option>
+                  </select>
+                </div>
+              )}
+
+              {resolutionType === "exchange" && (
+                <div className="space-y-3 border border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-indigo-950">Select Replacement Products</span>
+                    <input
+                      type="text"
+                      value={repProductSearch}
+                      onChange={(e) => setRepProductSearch(e.target.value)}
+                      placeholder="Search product..."
+                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    {catalogProducts.slice(0, 12).map((p: any) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setReplacementItems((prev) => {
+                            const ex = prev.find((x) => x.product === p.id);
+                            if (ex) return prev.map((x) => (x.product === p.id ? { ...x, quantity: x.quantity + 1 } : x));
+                            return [...prev, { product: p.id, name: p.name, unit_price: Number(p.selling_price || 0), quantity: 1 }];
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-bold text-slate-800 hover:bg-indigo-100 cursor-pointer"
+                      >
+                        + {p.name} (KES {Number(p.selling_price || 0).toLocaleString()})
+                      </button>
+                    ))}
+                  </div>
+                  {replacementItems.length > 0 && (
+                    <div className="space-y-1 bg-white rounded-lg p-2.5 border border-indigo-100">
+                      {replacementItems.map((r) => (
+                        <div key={r.product} className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold">{r.name} x {r.quantity}</span>
+                          <span className="font-mono">KES {(r.unit_price * r.quantity).toLocaleString()}</span>
+                        </div>
+                      ))}
+                      <div className="pt-1.5 border-t border-slate-100 flex justify-between font-black text-indigo-950">
+                        <span>Net Payable / (Excess Credit):</span>
+                        <span className="font-mono">
+                          KES {(replacementTotalPreview - returnTotalPreview).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-slate-400">Reason / Notes</label>
+                <input
+                  type="text"
+                  value={retReason}
+                  onChange={(e) => setRetReason(e.target.value)}
+                  placeholder="e.g. Wrong size, defective seal, customer exchange..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div className="text-xs">
+                  <span className="text-slate-400 font-bold">Return Value: </span>
+                  <span className="font-mono font-black text-slate-900">KES {returnTotalPreview.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setReturnModalSale(null)} className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={createSaleReturn.isPending}
+                    className="px-5 py-2 rounded-xl font-bold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer disabled:opacity-50"
+                  >
+                    {createSaleReturn.isPending ? "Processing..." : "Confirm Return"}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -271,6 +271,7 @@ export function isRouteAllowedForPolicy(pathname: string, policy: MergedWorkspac
   if (pathname.startsWith("/hr")) return policy.allowedSections.has("hr");
   if (pathname.startsWith("/accommodation")) return policy.allowedSections.has("accommodation");
   if (pathname.startsWith("/logistics")) return policy.allowedSections.has("logistics");
+  if (pathname.startsWith("/infrastructure")) return policy.allowedSections.has("infrastructure") || policy.allowedSections.has("company");
   if (pathname.startsWith("/financials")) return policy.allowedSections.has("financials");
   if (pathname.startsWith("/reports")) return policy.allowedSections.has("reports");
   if (pathname.startsWith("/company")) return policy.allowedSections.has("company");

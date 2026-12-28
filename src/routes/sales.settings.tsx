@@ -16,7 +16,16 @@ import {
   ShieldCheck,
   Wine,
 } from "lucide-react";
-import { useTables, useCompany, useBranches, useUserProfile, Table } from "@/lib/api-hooks";
+import {
+  useTables,
+  useCompany,
+  useBranches,
+  useUserProfile,
+  usePOSTerminals,
+  useCreatePOSTerminal,
+  useDeletePOSTerminal,
+  Table,
+} from "@/lib/api-hooks";
 import { getWorkspacePolicy, useWorkspaceStore } from "@/lib/workspaces";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -29,6 +38,10 @@ export const Route = createFileRoute("/sales/settings")({
 
 function SalesSettingsPage() {
   const { data: company, isLoading: loadingCompany } = useCompany();
+  const { data: posTerminals = [] } = usePOSTerminals();
+  const createTerminal = useCreatePOSTerminal();
+  const deleteTerminal = useDeletePOSTerminal();
+  const [termForm, setTermForm] = useState({ code: "", name: "", mpesa_till_number: "", etims_serial_number: "" });
   const { data: tableData, isLoading } = useTables();
   const { data: branchesData } = useBranches();
   const { data: profile } = useUserProfile();
@@ -610,6 +623,73 @@ function SalesSettingsPage() {
               </button>
             </div>
           </div>
+        </section>
+
+        {/* POS Terminals & Counters Registry */}
+        <section className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">POS Terminals &amp; Counters</h2>
+              <p className="text-[11px] text-slate-400 font-medium">
+                Register physical tills/counters (e.g. POS-01, WHOLESALE-DESK) with optional M-Pesa Till &amp; eTIMS overrides.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+            <input
+              placeholder="Code (POS-01)"
+              value={termForm.code}
+              onChange={(e) => setTermForm({ ...termForm, code: e.target.value.toUpperCase() })}
+              className="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono font-bold"
+            />
+            <input
+              placeholder="Counter Name"
+              value={termForm.name}
+              onChange={(e) => setTermForm({ ...termForm, name: e.target.value })}
+              className="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold sm:col-span-2"
+            />
+            <input
+              placeholder="M-Pesa Till (Optional)"
+              value={termForm.mpesa_till_number}
+              onChange={(e) => setTermForm({ ...termForm, mpesa_till_number: e.target.value })}
+              className="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono"
+            />
+            <button
+              type="button"
+              disabled={createTerminal.isPending || !termForm.code || !termForm.name}
+              onClick={async () => {
+                await createTerminal.mutateAsync(termForm);
+                setTermForm({ code: "", name: "", mpesa_till_number: "", etims_serial_number: "" });
+                toast.success("POS Terminal registered");
+              }}
+              className="h-9 px-4 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+            >
+              Add Terminal
+            </button>
+          </div>
+
+          {posTerminals.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              {posTerminals.map((t: any) => (
+                <div key={t.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="font-mono font-black text-indigo-700">{t.code}</span>
+                    <div className="font-bold text-slate-900">{t.name}</div>
+                    {t.mpesa_till_number && <div className="text-[10px] text-slate-500">M-Pesa Till: {t.mpesa_till_number}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteTerminal.mutate(t.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Remove terminal"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

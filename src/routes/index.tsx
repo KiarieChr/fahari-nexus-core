@@ -39,6 +39,7 @@ import {
   Legend,
 } from "recharts";
 import { useDashboardStats, useCompany, useUserProfile, useBatchAnalytics } from "@/lib/api-hooks";
+import { useMyFieldOverview, useClockIn, useClockOut } from "@/lib/api-field-service";
 import { WORKSPACES, getWorkspacePolicy, useWorkspaceStore } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,10 @@ function ExecutiveOverviewPage() {
   const { data: stats, isLoading: statsLoading, refetch } = useDashboardStats();
   const { data: company } = useCompany();
   const { data: profile } = useUserProfile();
+  const isConsultationOrg = Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation");
+  const { data: myFieldOverview } = useMyFieldOverview(isConsultationOrg);
+  const clockIn = useClockIn();
+  const clockOut = useClockOut();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
   const policy = getWorkspacePolicy(profile, selectedWorkspace);
   const { data: batchAnalytics } = useBatchAnalytics();
@@ -198,6 +203,90 @@ function ExecutiveOverviewPage() {
           </button>
         </div>
       </div>
+
+      {/* Staff-Specific Field & Service Overview (Consultation / Service Provision Mode) */}
+      {isConsultationOrg && myFieldOverview && (
+        <div className="bg-white border border-indigo-200/80 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                My Service Provision Workspace
+              </span>
+              <h2 className="text-base font-black text-slate-900 mt-1">
+                {myFieldOverview.employee?.name || userGreeting} — Assignments, Clock-In &amp; Facilitations
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {myFieldOverview.attendance_today?.is_clocked_in ? (
+                <button
+                  type="button"
+                  onClick={() => clockOut.mutate("Overview Clock-Out")}
+                  className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Clock Out (In @ {myFieldOverview.attendance_today.clock_in_time})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => clockIn.mutate("Field Overview Check-In")}
+                  className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Clock In Now
+                </button>
+              )}
+              <Link to="/field-service" className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 flex items-center hover:bg-slate-50">
+                Field Dispatch
+              </Link>
+              <Link to="/consultations" className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 flex items-center hover:bg-slate-50">
+                Consultations &amp; Bills
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <p className="text-[10px] font-bold uppercase text-slate-400">My Teams</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {(myFieldOverview.teams || []).length === 0 ? (
+                  <span className="text-slate-400">No team assigned</span>
+                ) : (
+                  myFieldOverview.teams.map((t: any) => (
+                    <span key={t.team_id} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]">
+                      {t.team_name} ({t.role_title})
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <p className="text-[10px] font-bold uppercase text-slate-400">My Active Tasks ({(myFieldOverview.tasks || []).length})</p>
+              <div className="mt-1.5 space-y-1">
+                {(myFieldOverview.tasks || []).slice(0, 3).map((t: any) => (
+                  <div key={t.id} className="flex items-center justify-between font-semibold text-slate-800">
+                    <span className="truncate">{t.title || t.description}</span>
+                    <span className="text-[10px] uppercase text-amber-700 font-bold ml-2">{t.status}</span>
+                  </div>
+                ))}
+                {(myFieldOverview.tasks || []).length === 0 && <span className="text-slate-400">No tasks assigned yet.</span>}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <p className="text-[10px] font-bold uppercase text-slate-400">My Facilitations / Budgets ({(myFieldOverview.facilitations || []).length})</p>
+              <div className="mt-1.5 space-y-1">
+                {(myFieldOverview.facilitations || []).slice(0, 3).map((f: any) => (
+                  <div key={f.id} className="flex items-center justify-between font-semibold text-slate-800">
+                    <span className="truncate">{f.budget_type_name} ({f.days_assigned}d)</span>
+                    <span className="font-mono font-bold text-emerald-700">KES {Number(f.total_amount).toLocaleString()}</span>
+                  </div>
+                ))}
+                {(myFieldOverview.facilitations || []).length === 0 && <span className="text-slate-400">No facilitation budgets yet.</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inventory Low-Stock & Batch Expiry Alert Banner (Inventory Manager & Admin) */}
       {policy.receivesInventoryAlerts && (batchAnalytics?.summary?.total_alerts || 0) > 0 && (
