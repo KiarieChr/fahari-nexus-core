@@ -251,6 +251,97 @@ export const useRecordInvoicePayment = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["customer-invoices"] });
       qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] });
+      qc.invalidateQueries({ queryKey: ["sales-leads"] });
+    },
+  });
+};
+
+export const useCreateProjectFromPO = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.post(`/api/v1/sales/customer-orders/${id}/create-project/`);
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] });
+      qc.invalidateQueries({ queryKey: ["field-service-projects"] });
+    },
+  });
+};
+
+// --- Sales Leads & Follow-up Logs ---
+export const useSalesLeads = () =>
+  useQuery({
+    queryKey: ["sales-leads"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/sales/leads/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useCreateSalesLead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: any) => {
+      const { data } = await api.post("/api/v1/sales/leads/", payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sales-leads"] }),
+  });
+};
+
+export const useUpdateSalesLead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: { id: number; [k: string]: any }) => {
+      const { data } = await api.patch(`/api/v1/sales/leads/${id}/`, payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sales-leads"] }),
+  });
+};
+
+export const useAddLeadFollowup = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      leadId,
+      channel,
+      outcome,
+      next_action,
+      next_followup_date,
+    }: {
+      leadId: number;
+      channel: string;
+      outcome: string;
+      next_action?: string;
+      next_followup_date?: string | null;
+    }) => {
+      const { data } = await api.post(`/api/v1/sales/leads/${leadId}/add-followup/`, {
+        channel,
+        outcome,
+        next_action,
+        next_followup_date,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sales-leads"] }),
+  });
+};
+
+export const useConvertLeadToQuotation = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ leadId, title }: { leadId: number; title?: string }) => {
+      const { data } = await api.post(`/api/v1/sales/leads/${leadId}/convert-to-quotation/`, {
+        title,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sales-leads"] });
+      qc.invalidateQueries({ queryKey: ["sales-quotations"] });
     },
   });
 };

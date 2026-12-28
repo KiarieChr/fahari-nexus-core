@@ -14,6 +14,7 @@ import {
   useCreateCustomerPO,
   useCreateInvoiceFromPO,
   useMarkCustomerPOCompleted,
+  useCreateProjectFromPO,
   useServiceItems,
 } from "../../lib/api-sales-docs";
 import { useClientsDirectory } from "../../lib/api-field-service";
@@ -52,6 +53,7 @@ function CustomerPurchaseOrdersPage() {
   const createPO = useCreateCustomerPO();
   const createInvoice = useCreateInvoiceFromPO();
   const markCompleted = useMarkCustomerPOCompleted();
+  const createProjectFromPO = useCreateProjectFromPO();
 
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -179,6 +181,7 @@ function CustomerPurchaseOrdersPage() {
                 <th className="py-3.5 px-4">Client</th>
                 <th className="py-3.5 px-4">Received</th>
                 <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">Project</th>
                 <th className="py-3.5 px-4">Linked Invoice</th>
                 <th className="py-3.5 px-4 text-right">Total (KES)</th>
                 <th className="py-3.5 px-5 text-right">Actions</th>
@@ -187,13 +190,13 @@ function CustomerPurchaseOrdersPage() {
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     Loading customer purchase orders...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     No customer purchase orders recorded yet.
                   </td>
                 </tr>
@@ -221,6 +224,24 @@ function CustomerPurchaseOrdersPage() {
                       >
                         {po.status}
                       </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {po.project_name ? (
+                        <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
+                          {po.project_name}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            createProjectFromPO.mutate(po.id, {
+                              onSuccess: () => toast.success("Onboarding project created from PO."),
+                            })
+                          }
+                          className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                        >
+                          + Create Project
+                        </button>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-700">
                       {po.linked_invoice_number || "—"}

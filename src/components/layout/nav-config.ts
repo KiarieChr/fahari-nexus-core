@@ -76,6 +76,7 @@ export const navSections: NavSection[] = [
     icon: Receipt,
     children: [
       { label: "Sales Dashboard", to: "/sales/dashboard" },
+      { label: "Leads & Follow-ups", to: "/sales/leads" },
       { label: "Quotations", to: "/sales/quotations" },
       { label: "Customer POs (LPOs)", to: "/sales/customer-orders" },
       { label: "Customer Invoices", to: "/sales/invoices" },

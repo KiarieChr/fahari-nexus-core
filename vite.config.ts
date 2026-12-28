@@ -8,7 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
-    TanStackRouterVite(),
+    TanStackRouterVite({ autoCodeSplitting: true }),
     react(),
     tailwindcss(),
     tsconfigPaths(),
@@ -59,7 +59,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{css,html,ico,png,svg,woff2}', 'assets/index-*.js'],
         runtimeCaching: [
           // 1. Google Fonts Cache First
           {
@@ -91,13 +91,12 @@ export default defineConfig({
               },
             },
           },
-          // 3. Static POS & Catalog API queries for offline view
+          // 3. Static POS & Catalog API queries for instant repeat loads
           {
             urlPattern: /\/api\/v1\/(products|categories|tables)\//i,
-            handler: 'NetworkFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'api-catalog-cache',
-              networkTimeoutSeconds: 4,
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 60 * 60 * 24, // 1 day
@@ -111,6 +110,19 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'tanstack-vendor': ['@tanstack/react-router', '@tanstack/react-query'],
+          'charts-vendor': ['recharts'],
+          'excel-vendor': ['xlsx'],
+          'icons-vendor': ['lucide-react'],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": "/src",

@@ -142,6 +142,7 @@ function SettingsPage() {
     city: "",
     country: "",
     tax_id: "",
+    slogan: "",
     enable_retail_mode: true,
     enable_wholesale_mode: false,
     enable_restaurant_mode: false,
@@ -207,6 +208,7 @@ function SettingsPage() {
         city: company.city || "",
         country: company.country || "",
         tax_id: company.tax_id || "",
+        slogan: company.slogan || "",
         enable_retail_mode: company.enable_retail_mode ?? true,
         enable_wholesale_mode: company.enable_wholesale_mode || false,
         enable_restaurant_mode: company.enable_restaurant_mode || false,
@@ -291,6 +293,7 @@ function SettingsPage() {
               phone_number: companyForm.phone_number,
               primary_address: companyForm.primary_address,
               tax_id: companyForm.tax_id,
+              slogan: companyForm.slogan,
               city: companyForm.city,
               country: companyForm.country,
             };
@@ -684,6 +687,17 @@ function SettingsPage() {
                       value={companyForm.tax_id}
                       onChange={(e) => setCompanyForm({ ...companyForm, tax_id: e.target.value })}
                       placeholder="e.g. P051234567Z"
+                      className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Company Slogan / Motto</label>
+                    <input
+                      type="text"
+                      value={companyForm.slogan}
+                      onChange={(e) => setCompanyForm({ ...companyForm, slogan: e.target.value })}
+                      placeholder="e.g. Excellence in Enterprise Solutions"
                       className="w-full bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     />
                   </div>
