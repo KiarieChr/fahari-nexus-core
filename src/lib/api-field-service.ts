@@ -396,3 +396,72 @@ export const downloadInvoicePdf = async (invoiceId: number, filename?: string) =
   a.remove();
   window.URL.revokeObjectURL(url);
 };
+
+// --- Projects, Status, Purchase Orders & Dispatch ---
+export const useProjects = () =>
+  useQuery({
+    queryKey: ["field-service-projects"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/field-service/projects/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useProjectPurchaseOrders = () =>
+  useQuery({
+    queryKey: ["field-service-project-pos"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/field-service/projects/purchase-orders/");
+      return Array.isArray(data) ? data : [];
+    },
+  });
+
+export const useUpdateProjectStatus = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, status }: { projectId: number; status: string }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/update-status/`, { status });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useSendOutProject = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      dispatch_notes,
+      purchase_order_ids,
+    }: {
+      projectId: number;
+      dispatch_notes?: string;
+      purchase_order_ids?: number[];
+    }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/send-out/`, {
+        dispatch_notes,
+        purchase_order_ids,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["field-service-projects"] });
+      qc.invalidateQueries({ queryKey: ["field-service-project-pos"] });
+    },
+  });
+};
+
+export const useLinkProjectPO = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, purchase_id }: { projectId: number; purchase_id: number }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/link-po/`, { purchase_id });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["field-service-projects"] });
+      qc.invalidateQueries({ queryKey: ["field-service-project-pos"] });
+    },
+  });
+};

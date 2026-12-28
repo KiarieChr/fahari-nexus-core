@@ -141,6 +141,8 @@ function SettingsPage() {
     city: "",
     country: "",
     tax_id: "",
+    enable_retail_mode: true,
+    enable_wholesale_mode: false,
     enable_restaurant_mode: false,
     enable_bar_mode: false,
     enable_hr_module: false,
@@ -203,6 +205,8 @@ function SettingsPage() {
         city: company.city || "",
         country: company.country || "",
         tax_id: company.tax_id || "",
+        enable_retail_mode: company.enable_retail_mode ?? true,
+        enable_wholesale_mode: company.enable_wholesale_mode || false,
         enable_restaurant_mode: company.enable_restaurant_mode || false,
         enable_bar_mode: company.enable_bar_mode || false,
         enable_hr_module: company.enable_hr_module || false,
@@ -265,6 +269,8 @@ function SettingsPage() {
       const payload =
         activeTab === "pos"
           ? {
+              enable_retail_mode: companyForm.enable_retail_mode,
+              enable_wholesale_mode: companyForm.enable_wholesale_mode,
               enable_restaurant_mode: companyForm.enable_restaurant_mode,
               enable_bar_mode: companyForm.enable_bar_mode,
               enable_hr_module: companyForm.enable_hr_module,
@@ -729,13 +735,47 @@ function SettingsPage() {
             <form onSubmit={handleCompanySubmit} className="divide-y divide-slate-100">
               <div className="p-6 sm:p-8 space-y-6">
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Active Operational Modules</h3>
+                  <h3 className="text-base font-black text-slate-900">Operational Modules &amp; Sidebar Services</h3>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">
-                    Enable or disable specialized vertical business units.
+                    Enable or disable business modules. Active services appear automatically on the sidebar navigation.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_retail_mode}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_retail_mode: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Layers className="size-3.5 text-indigo-600" /> Retail POS
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Shows Point of Sale retail checkout &amp; barcode terminal on the sidebar.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={companyForm.enable_wholesale_mode}
+                      onChange={(e) => setCompanyForm({ ...companyForm, enable_wholesale_mode: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 size-4 cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <TrendingUp className="size-3.5 text-emerald-600" /> Wholesale B2B
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                        Enables bulk pricing, credit sales, and wholesale returns/credit notes.
+                      </span>
+                    </div>
+                  </label>
+
                   <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors">
                     <input
                       type="checkbox"

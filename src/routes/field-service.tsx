@@ -40,6 +40,11 @@ import {
   useCreateTaskFacilitation,
   useApproveFacilitation,
   useClientsDirectory,
+  useProjects,
+  useProjectPurchaseOrders,
+  useUpdateProjectStatus,
+  useSendOutProject,
+  useLinkProjectPO,
 } from "@/lib/api-field-service";
 import { useEmployees } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
@@ -51,7 +56,7 @@ export const Route = createFileRoute("/field-service")({
 });
 
 function FieldServicePage() {
-  const [activeTab, setActiveTab] = useState<"tasks" | "teams" | "members" | "facilitations" | "reports" | "contracts">("tasks");
+  const [activeTab, setActiveTab] = useState<"tasks" | "projects" | "teams" | "members" | "facilitations" | "reports" | "contracts">("tasks");
   const [cadenceFilter, setCadenceFilter] = useState<string>("all");
   const [memberSearch, setMemberSearch] = useState("");
   const [clockFilter, setClockFilter] = useState<"all" | "clocked_in" | "not_clocked_in">("all");
@@ -63,6 +68,15 @@ function FieldServicePage() {
   const { data: reports = [] } = useFieldReports();
   const { data: contracts = [] } = useServiceContracts();
   const { data: clientsDirectory = [] } = useClientsDirectory();
+  const { data: projects = [] } = useProjects();
+  const { data: purchaseOrders = [] } = useProjectPurchaseOrders();
+  const updateProjectStatus = useUpdateProjectStatus();
+  const sendOutProject = useSendOutProject();
+  const linkProjectPO = useLinkProjectPO();
+
+  const [dispatchProject, setDispatchProject] = useState<any>(null);
+  const [dispatchNotes, setDispatchNotes] = useState("");
+  const [selectedPOIds, setSelectedPOIds] = useState<number[]>([]);
   const { data: staffOverview, isLoading: loadingStaff } = useStaffOverview();
   const { data: staffDetail, isLoading: loadingStaffDetail } = useStaffDrilldown(drilldownEmpId);
   const { data: budgetTypes = [] } = useBudgetTypes();
@@ -318,6 +332,7 @@ function FieldServicePage() {
         <div className="inline-flex bg-white border border-slate-200/90 p-1 rounded-2xl shadow-2xs gap-1">
           {[
             { id: "tasks", label: `Dispatch Tasks (${tasks.length})` },
+            { id: "projects", label: `Projects & POs (${projects.length})` },
             { id: "teams", label: `Service Teams (${teams.length})` },
             { id: "members", label: `Team Members & Stats (${staffOverview?.summary?.total_staff ?? 0})` },
             { id: "facilitations", label: `Facilitations (${facilitations.length})` },
@@ -425,6 +440,95 @@ function FieldServicePage() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Projects & Purchase Orders Tab */}
+        {activeTab === "projects" && (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                  <tr>
+                    <th className="py-3 px-4">Project</th>
+                    <th className="py-3 px-4">Team Lead</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Purchase Orders (POs)</th>
+                    <th className="py-3 px-4 text-right">Send Out / Dispatch</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {projects.length === 0 ? (
+                    <tr><td colSpan={5} className="py-10 text-center text-slate-400">No projects yet. Create a Service Contract / Deal to generate a Project.</td></tr>
+                  ) : (
+                    projects.map((p: any) => (
+                      <tr key={p.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{p.name}</div>
+                          <div className="text-[10px] text-slate-400">{p.task_count} task(s) • Est. KES {Number(p.estimated_cost || 0).toLocaleString()}</div>
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-slate-700">{p.team_lead_name || "Unassigned"}</td>
+                        <td className="py-3 px-4">
+                          <select
+                            value={p.status || "pending"}
+                            onChange={async (e) => {
+                              await updateProjectStatus.mutateAsync({ projectId: p.id, status: e.target.value });
+                              toast.success("Project status updated");
+                            }}
+                            className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="on_hold">On Hold</option>
+                            <option value="completed">Completed</option>
+                            <option value="dispatched">Sent Out / Dispatched</option>
+                          </select>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-wrap gap-1 mb-1.5">
+                            {(p.purchase_orders || []).map((po: any) => (
+                              <span key={po.id} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono font-bold">
+                                {po.po_number} ({po.status})
+                              </span>
+                            ))}
+                          </div>
+                          <select
+                            defaultValue=""
+                            onChange={async (e) => {
+                              if (!e.target.value) return;
+                              await linkProjectPO.mutateAsync({ projectId: p.id, purchase_id: Number(e.target.value) });
+                              toast.success("Purchase Order linked to project");
+                              e.target.value = "";
+                            }}
+                            className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600"
+                          >
+                            <option value="">+ Link Purchase Order...</option>
+                            {purchaseOrders.map((po: any) => (
+                              <option key={po.id} value={po.id}>
+                                {po.po_number} — {po.supplier_name} (KES {Number(po.total).toLocaleString()})
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDispatchProject(p);
+                              setDispatchNotes(p.dispatch_notes || "");
+                              setSelectedPOIds((p.purchase_orders || []).map((x: any) => x.id));
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            {p.status === "dispatched" ? "Dispatched ✓" : "Send Out Project"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -1273,6 +1377,67 @@ function FieldServicePage() {
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setIsFacModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
                 <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Save Facilitation</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Send Out / Dispatch Project Modal */}
+      {dispatchProject && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Send Out Project — {dispatchProject.name}</h3>
+              <button type="button" onClick={() => setDispatchProject(null)} className="p-1 text-slate-400 cursor-pointer"><X className="size-4" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await sendOutProject.mutateAsync({
+                  projectId: dispatchProject.id,
+                  dispatch_notes: dispatchNotes,
+                  purchase_order_ids: selectedPOIds,
+                });
+                toast.success("Project marked as Sent Out / Dispatched");
+                setDispatchProject(null);
+              }}
+              className="p-6 space-y-3 text-xs"
+            >
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Attach Purchase Orders</label>
+                <div className="max-h-36 overflow-y-auto space-y-1 border border-slate-200 rounded-xl p-2.5 bg-slate-50">
+                  {purchaseOrders.length === 0 ? (
+                    <span className="text-slate-400">No Purchase Orders found.</span>
+                  ) : (
+                    purchaseOrders.map((po: any) => (
+                      <label key={po.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedPOIds.includes(po.id)}
+                          onChange={(e) =>
+                            setSelectedPOIds((prev) =>
+                              e.target.checked ? [...prev, po.id] : prev.filter((id) => id !== po.id)
+                            )
+                          }
+                        />
+                        <span className="font-mono font-bold">{po.po_number}</span>
+                        <span className="text-slate-500">— {po.supplier_name}</span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                placeholder="Dispatch / Handover Notes (site team, vehicle, delivery notes)..."
+                value={dispatchNotes}
+                onChange={(e) => setDispatchNotes(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setDispatchProject(null)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-emerald-600 text-white cursor-pointer">Confirm Send Out</button>
               </div>
             </form>
           </div>

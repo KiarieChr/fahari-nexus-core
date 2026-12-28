@@ -94,6 +94,9 @@ export function AppSidebar() {
         if (section.id === "bar-pro") return company?.enable_bar_mode;
         if (section.id === "hr") return company?.enable_hr_module;
         if (section.id === "accommodation") return company?.enable_accommodation_module;
+        if (section.id === "field-service" || section.id === "consultations") {
+          return Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation");
+        }
         return true;
       })
       .filter((section) => {
