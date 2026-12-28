@@ -62,6 +62,15 @@ export const useDeleteServiceTaskCategory = () => {
   });
 };
 
+export const useClientsDirectory = () =>
+  useQuery({
+    queryKey: ["field-service-clients-directory"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/field-service/teams/clients-directory/");
+      return Array.isArray(data) ? data : [];
+    },
+  });
+
 export const useServiceTasks = (params?: Record<string, any>) =>
   useQuery({
     queryKey: ["field-service-tasks", params],
@@ -76,8 +85,11 @@ export const useCreateServiceTask = () => {
   return useMutation({
     mutationFn: async (payload: {
       title: string;
+      project?: number | null;
       team?: number | null;
       assigned_to?: number | null;
+      client?: number | null;
+      customer?: number | null;
       customer_name?: string;
       site_address?: string;
       service_category: string;
@@ -139,6 +151,11 @@ export const useCreateServiceContract = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
+      client?: number | null;
+      customer?: number | null;
+      team?: number | null;
+      team_lead?: number | null;
+      assigned_to?: number | null;
       client_name: string;
       service_plan_name: string;
       category_label?: string;

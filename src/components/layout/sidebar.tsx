@@ -13,6 +13,7 @@ import {
 import { navSections, type NavSection } from "./nav-config";
 import { useThemeStore } from "@/store/theme";
 import { useCompany, useInventorySettings, useUserProfile } from "@/lib/api-hooks";
+import { useReleaseNotesData } from "./ReleaseNotesModal";
 import { WORKSPACES, getWorkspacePolicy, useWorkspaceStore, type WorkspaceId } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +62,7 @@ export function AppSidebar() {
   const { data: company } = useCompany();
   const { data: settings } = useInventorySettings();
   const { data: profile } = useUserProfile();
+  const { data: releaseInfo } = useReleaseNotesData();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
   const setSelectedWorkspace = useWorkspaceStore((s) => s.setSelectedWorkspace);
 
@@ -162,7 +164,7 @@ export function AppSidebar() {
               Fahari Nexus
             </h1>
             <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest truncate">
-              Enterprise ERP
+              Enterprise ERP {releaseInfo?.version ? `• v${releaseInfo.version}` : ""}
             </p>
           </div>
         )}

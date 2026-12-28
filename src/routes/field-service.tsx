@@ -39,6 +39,7 @@ import {
   useTaskFacilitations,
   useCreateTaskFacilitation,
   useApproveFacilitation,
+  useClientsDirectory,
 } from "@/lib/api-field-service";
 import { useEmployees } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ function FieldServicePage() {
   const { data: tasks = [], isLoading: loadingTasks } = useServiceTasks();
   const { data: reports = [] } = useFieldReports();
   const { data: contracts = [] } = useServiceContracts();
+  const { data: clientsDirectory = [] } = useClientsDirectory();
   const { data: staffOverview, isLoading: loadingStaff } = useStaffOverview();
   const { data: staffDetail, isLoading: loadingStaffDetail } = useStaffDrilldown(drilldownEmpId);
   const { data: budgetTypes = [] } = useBudgetTypes();
@@ -88,12 +90,16 @@ function FieldServicePage() {
 
   const [isContractModal, setIsContractModal] = useState(false);
   const [contractForm, setContractForm] = useState({
+    client_key: "",
     client_name: "",
     service_plan_name: "",
     category_label: "",
     billing_cycle: "monthly" as "one_off" | "monthly" | "quarterly" | "annual",
     recurring_amount: "",
     installation_fee: "",
+    team: "",
+    team_lead: "",
+    assigned_to: "",
   });
 
   const [isCatModal, setIsCatModal] = useState(false);
@@ -106,8 +112,10 @@ function FieldServicePage() {
   const [isTaskModal, setIsTaskModal] = useState(false);
   const [taskForm, setTaskForm] = useState({
     title: "",
+    project: "",
     team: "",
     assigned_to: "",
+    client_key: "",
     customer_name: "",
     site_address: "",
     task_category: "",
@@ -170,12 +178,16 @@ function FieldServicePage() {
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     const chosenCat = categories.find((c: any) => String(c.id) === String(taskForm.task_category));
+    const chosenClient = clientsDirectory.find((c: any) => c.key === taskForm.client_key);
     try {
       await createTask.mutateAsync({
         title: taskForm.title,
+        project: taskForm.project ? Number(taskForm.project) : null,
         team: taskForm.team ? Number(taskForm.team) : null,
         assigned_to: taskForm.assigned_to ? Number(taskForm.assigned_to) : null,
-        customer_name: taskForm.customer_name,
+        client: chosenClient?.client_id || null,
+        customer: chosenClient?.customer_id || null,
+        customer_name: chosenClient?.name || taskForm.customer_name,
         site_address: taskForm.site_address,
         task_category: chosenCat ? chosenCat.id : null,
         service_category: chosenCat ? chosenCat.name : taskForm.service_category || "General",
@@ -187,8 +199,10 @@ function FieldServicePage() {
       setIsTaskModal(false);
       setTaskForm({
         title: "",
+        project: "",
         team: "",
         assigned_to: "",
+        client_key: "",
         customer_name: "",
         site_address: "",
         task_category: "",
@@ -696,10 +710,10 @@ function FieldServicePage() {
                 <tr>
                   <th className="py-3 px-4">Contract #</th>
                   <th className="py-3 px-4">Client</th>
-                  <th className="py-3 px-4">Service Plan</th>
+                  <th className="py-3 px-4">Project &amp; Plan</th>
+                  <th className="py-3 px-4">Team Lead / Staff</th>
                   <th className="py-3 px-4">Cycle</th>
                   <th className="py-3 px-4 text-right">Amount (KES)</th>
-                  <th className="py-3 px-4">Next Billing</th>
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
@@ -712,12 +726,15 @@ function FieldServicePage() {
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.contract_number}</td>
                       <td className="py-3 px-4 font-bold">{c.client_name}</td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{c.service_plan_name}</div>
+                        <div className="font-semibold text-slate-900">{c.project_name || c.service_plan_name}</div>
                         <div className="text-[10px] text-slate-400">{c.category_label}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-800">{c.team_lead_name ? `Lead: ${c.team_lead_name}` : "No Lead"}</div>
+                        <div className="text-[10px] text-slate-400">{c.assigned_to_name ? `Staff: ${c.assigned_to_name}` : c.team_name || "—"}</div>
                       </td>
                       <td className="py-3 px-4 uppercase font-bold text-[10px]">{c.billing_cycle}</td>
                       <td className="py-3 px-4 text-right font-mono font-bold">{Number(c.recurring_amount || 0).toLocaleString()}</td>
-                      <td className="py-3 px-4 text-slate-500">{c.next_billing_date || "—"}</td>
                       <td className="py-3 px-4 text-right">
                         <button
                           type="button"
@@ -847,7 +864,32 @@ function FieldServicePage() {
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <input placeholder="Customer / Client Name" value={taskForm.customer_name} onChange={(e) => setTaskForm({ ...taskForm, customer_name: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+                <select
+                  value={taskForm.client_key}
+                  onChange={(e) => {
+                    const cl = clientsDirectory.find((c: any) => c.key === e.target.value);
+                    setTaskForm({ ...taskForm, client_key: e.target.value, customer_name: cl?.name || taskForm.customer_name });
+                  }}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                >
+                  <option value="">Select Client / Customer...</option>
+                  {clientsDirectory.map((c: any) => (
+                    <option key={c.key} value={c.key}>{c.name} ({c.source === "client_management" ? "Client" : "Customer"})</option>
+                  ))}
+                </select>
+                <select
+                  value={taskForm.project}
+                  onChange={(e) => setTaskForm({ ...taskForm, project: e.target.value })}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold"
+                >
+                  <option value="">Link Project / Deal (Optional)...</option>
+                  {contracts.filter((c: any) => c.project).map((c: any) => (
+                    <option key={c.id} value={c.project}>{c.project_name || c.service_plan_name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input placeholder="Or type Client Name" value={taskForm.customer_name} onChange={(e) => setTaskForm({ ...taskForm, customer_name: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
                 <input placeholder="Site Address" value={taskForm.site_address} onChange={(e) => setTaskForm({ ...taskForm, site_address: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
               </div>
               <textarea rows={2} placeholder="Scope / Instructions..." value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
@@ -959,22 +1001,57 @@ function FieldServicePage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const cl = clientsDirectory.find((c: any) => c.key === contractForm.client_key);
                 await createContract.mutateAsync({
-                  client_name: contractForm.client_name,
+                  client: cl?.client_id || null,
+                  customer: cl?.customer_id || null,
+                  team: contractForm.team ? Number(contractForm.team) : null,
+                  team_lead: contractForm.team_lead ? Number(contractForm.team_lead) : null,
+                  assigned_to: contractForm.assigned_to ? Number(contractForm.assigned_to) : null,
+                  client_name: cl?.name || contractForm.client_name,
                   service_plan_name: contractForm.service_plan_name,
                   category_label: contractForm.category_label || "Service Subscription",
                   billing_cycle: contractForm.billing_cycle,
                   recurring_amount: Number(contractForm.recurring_amount || 0),
                   installation_fee: Number(contractForm.installation_fee || 0),
                 });
-                toast.success("Service contract created");
+                toast.success("Service contract & project created");
                 setIsContractModal(false);
-                setContractForm({ client_name: "", service_plan_name: "", category_label: "", billing_cycle: "monthly", recurring_amount: "", installation_fee: "" });
+                setContractForm({ client_key: "", client_name: "", service_plan_name: "", category_label: "", billing_cycle: "monthly", recurring_amount: "", installation_fee: "", team: "", team_lead: "", assigned_to: "" });
               }}
               className="p-6 space-y-3 text-xs"
             >
-              <input required placeholder="Client / Subscriber Name" value={contractForm.client_name} onChange={(e) => setContractForm({ ...contractForm, client_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
-              <input required placeholder="Plan / Contract (e.g. 50Mbps Fibre, Ventilator AMC)" value={contractForm.service_plan_name} onChange={(e) => setContractForm({ ...contractForm, service_plan_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <select
+                value={contractForm.client_key}
+                onChange={(e) => {
+                  const cl = clientsDirectory.find((c: any) => c.key === e.target.value);
+                  setContractForm({ ...contractForm, client_key: e.target.value, client_name: cl?.name || contractForm.client_name });
+                }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold"
+              >
+                <option value="">Select Client / Customer (or type below)...</option>
+                {clientsDirectory.map((c: any) => (
+                  <option key={c.key} value={c.key}>{c.name} ({c.source === "client_management" ? "Client" : "Customer"})</option>
+                ))}
+              </select>
+              {!contractForm.client_key && (
+                <input required placeholder="Client / Subscriber Name" value={contractForm.client_name} onChange={(e) => setContractForm({ ...contractForm, client_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              )}
+              <input required placeholder="Project / Plan (e.g. 50Mbps Fibre, Ventilator AMC)" value={contractForm.service_plan_name} onChange={(e) => setContractForm({ ...contractForm, service_plan_name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+              <div className="grid grid-cols-3 gap-2">
+                <select value={contractForm.team} onChange={(e) => setContractForm({ ...contractForm, team: e.target.value })} className="bg-white border border-slate-200 rounded-xl px-2 py-2 font-bold">
+                  <option value="">Team...</option>
+                  {teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <select value={contractForm.team_lead} onChange={(e) => setContractForm({ ...contractForm, team_lead: e.target.value })} className="bg-white border border-slate-200 rounded-xl px-2 py-2 font-bold">
+                  <option value="">Team Lead...</option>
+                  {employees.map((emp: any) => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}
+                </select>
+                <select value={contractForm.assigned_to} onChange={(e) => setContractForm({ ...contractForm, assigned_to: e.target.value })} className="bg-white border border-slate-200 rounded-xl px-2 py-2 font-bold">
+                  <option value="">Assign Staff...</option>
+                  {employees.map((emp: any) => <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>)}
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <select value={contractForm.billing_cycle} onChange={(e) => setContractForm({ ...contractForm, billing_cycle: e.target.value as any })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
                   <option value="monthly">Monthly</option>

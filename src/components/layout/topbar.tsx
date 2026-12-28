@@ -378,6 +378,14 @@ export function Topbar() {
             </Link>
           </DropdownMenuItem>
 
+          <DropdownMenuItem
+            onClick={() => window.dispatchEvent(new CustomEvent("fahari:open-release-notes"))}
+            className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-indigo-700 focus:bg-indigo-50 hover:bg-indigo-50 rounded-xl cursor-pointer"
+          >
+            <Sparkles className="size-4 text-indigo-600" />
+            <span>Release Notes &amp; Updates</span>
+          </DropdownMenuItem>
+
           <div className="h-px bg-slate-200/80 my-1.5" />
 
           <DropdownMenuItem
