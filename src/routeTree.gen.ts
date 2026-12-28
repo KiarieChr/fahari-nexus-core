@@ -15,6 +15,7 @@ import { Route as SalesRouteImport } from './routes/sales'
 import { Route as RestaurantRouteImport } from './routes/restaurant'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as PosRouteImport } from './routes/pos'
 import { Route as LogisticsRouteImport } from './routes/logistics'
 import { Route as LoginRouteImport } from './routes/login'
@@ -33,8 +34,11 @@ import { Route as SettingsRolesRouteImport } from './routes/settings_.roles'
 import { Route as SettingsAuditRouteImport } from './routes/settings_.audit'
 import { Route as SalesSummariesRouteImport } from './routes/sales.summaries'
 import { Route as SalesSettingsRouteImport } from './routes/sales.settings'
+import { Route as SalesQuotationsRouteImport } from './routes/sales/quotations'
 import { Route as SalesMpesaRouteImport } from './routes/sales.mpesa'
+import { Route as SalesInvoicesRouteImport } from './routes/sales/invoices'
 import { Route as SalesDashboardRouteImport } from './routes/sales.dashboard'
+import { Route as SalesCustomerOrdersRouteImport } from './routes/sales/customer-orders'
 import { Route as QuoteTokenRouteImport } from './routes/quote.$token'
 import { Route as PurchasesVouchersRouteImport } from './routes/purchases/vouchers'
 import { Route as PurchasesSuppliersRouteImport } from './routes/purchases/suppliers'
@@ -94,6 +98,11 @@ const ReportsRoute = ReportsRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PosRoute = PosRouteImport.update({
@@ -186,14 +195,29 @@ const SalesSettingsRoute = SalesSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => SalesRoute,
 } as any)
+const SalesQuotationsRoute = SalesQuotationsRouteImport.update({
+  id: '/quotations',
+  path: '/quotations',
+  getParentRoute: () => SalesRoute,
+} as any)
 const SalesMpesaRoute = SalesMpesaRouteImport.update({
   id: '/mpesa',
   path: '/mpesa',
   getParentRoute: () => SalesRoute,
 } as any)
+const SalesInvoicesRoute = SalesInvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
+  getParentRoute: () => SalesRoute,
+} as any)
 const SalesDashboardRoute = SalesDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => SalesRoute,
+} as any)
+const SalesCustomerOrdersRoute = SalesCustomerOrdersRouteImport.update({
+  id: '/customer-orders',
+  path: '/customer-orders',
   getParentRoute: () => SalesRoute,
 } as any)
 const QuoteTokenRoute = QuoteTokenRouteImport.update({
@@ -359,6 +383,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
+  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -395,8 +420,11 @@ export interface FileRoutesByFullPath {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
   '/quote/$token': typeof QuoteTokenRoute
+  '/sales/customer-orders': typeof SalesCustomerOrdersRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/invoices': typeof SalesInvoicesRoute
   '/sales/mpesa': typeof SalesMpesaRoute
+  '/sales/quotations': typeof SalesQuotationsRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -416,6 +444,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
+  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -451,8 +480,11 @@ export interface FileRoutesByTo {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
   '/quote/$token': typeof QuoteTokenRoute
+  '/sales/customer-orders': typeof SalesCustomerOrdersRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/invoices': typeof SalesInvoicesRoute
   '/sales/mpesa': typeof SalesMpesaRoute
+  '/sales/quotations': typeof SalesQuotationsRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -474,6 +506,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
+  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -510,8 +543,11 @@ export interface FileRoutesById {
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
   '/quote/$token': typeof QuoteTokenRoute
+  '/sales/customer-orders': typeof SalesCustomerOrdersRoute
   '/sales/dashboard': typeof SalesDashboardRoute
+  '/sales/invoices': typeof SalesInvoicesRoute
   '/sales/mpesa': typeof SalesMpesaRoute
+  '/sales/quotations': typeof SalesQuotationsRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings_/audit': typeof SettingsAuditRoute
@@ -534,6 +570,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logistics'
     | '/pos'
+    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -570,8 +607,11 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/purchases/vouchers'
     | '/quote/$token'
+    | '/sales/customer-orders'
     | '/sales/dashboard'
+    | '/sales/invoices'
     | '/sales/mpesa'
+    | '/sales/quotations'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -591,6 +631,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logistics'
     | '/pos'
+    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -626,8 +667,11 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/purchases/vouchers'
     | '/quote/$token'
+    | '/sales/customer-orders'
     | '/sales/dashboard'
+    | '/sales/invoices'
     | '/sales/mpesa'
+    | '/sales/quotations'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -648,6 +692,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logistics'
     | '/pos'
+    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -684,8 +729,11 @@ export interface FileRouteTypes {
     | '/purchases/suppliers'
     | '/purchases/vouchers'
     | '/quote/$token'
+    | '/sales/customer-orders'
     | '/sales/dashboard'
+    | '/sales/invoices'
     | '/sales/mpesa'
+    | '/sales/quotations'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings_/audit'
@@ -707,6 +755,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   LogisticsRoute: typeof LogisticsRoute
   PosRoute: typeof PosRoute
+  ProjectsRoute: typeof ProjectsRoute
   RegisterRoute: typeof RegisterRoute
   ReportsRoute: typeof ReportsRoute
   RestaurantRoute: typeof RestaurantRoute
@@ -783,6 +832,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pos': {
@@ -911,6 +967,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SalesSettingsRouteImport
       parentRoute: typeof SalesRoute
     }
+    '/sales/quotations': {
+      id: '/sales/quotations'
+      path: '/quotations'
+      fullPath: '/sales/quotations'
+      preLoaderRoute: typeof SalesQuotationsRouteImport
+      parentRoute: typeof SalesRoute
+    }
     '/sales/mpesa': {
       id: '/sales/mpesa'
       path: '/mpesa'
@@ -918,11 +981,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SalesMpesaRouteImport
       parentRoute: typeof SalesRoute
     }
+    '/sales/invoices': {
+      id: '/sales/invoices'
+      path: '/invoices'
+      fullPath: '/sales/invoices'
+      preLoaderRoute: typeof SalesInvoicesRouteImport
+      parentRoute: typeof SalesRoute
+    }
     '/sales/dashboard': {
       id: '/sales/dashboard'
       path: '/dashboard'
       fullPath: '/sales/dashboard'
       preLoaderRoute: typeof SalesDashboardRouteImport
+      parentRoute: typeof SalesRoute
+    }
+    '/sales/customer-orders': {
+      id: '/sales/customer-orders'
+      path: '/customer-orders'
+      fullPath: '/sales/customer-orders'
+      preLoaderRoute: typeof SalesCustomerOrdersRouteImport
       parentRoute: typeof SalesRoute
     }
     '/quote/$token': {
@@ -1165,16 +1242,22 @@ const FinancialsRouteWithChildren = FinancialsRoute._addFileChildren(
 )
 
 interface SalesRouteChildren {
+  SalesCustomerOrdersRoute: typeof SalesCustomerOrdersRoute
   SalesDashboardRoute: typeof SalesDashboardRoute
+  SalesInvoicesRoute: typeof SalesInvoicesRoute
   SalesMpesaRoute: typeof SalesMpesaRoute
+  SalesQuotationsRoute: typeof SalesQuotationsRoute
   SalesSettingsRoute: typeof SalesSettingsRoute
   SalesSummariesRoute: typeof SalesSummariesRoute
   SalesIndexRoute: typeof SalesIndexRoute
 }
 
 const SalesRouteChildren: SalesRouteChildren = {
+  SalesCustomerOrdersRoute: SalesCustomerOrdersRoute,
   SalesDashboardRoute: SalesDashboardRoute,
+  SalesInvoicesRoute: SalesInvoicesRoute,
   SalesMpesaRoute: SalesMpesaRoute,
+  SalesQuotationsRoute: SalesQuotationsRoute,
   SalesSettingsRoute: SalesSettingsRoute,
   SalesSummariesRoute: SalesSummariesRoute,
   SalesIndexRoute: SalesIndexRoute,
@@ -1194,6 +1277,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   LogisticsRoute: LogisticsRoute,
   PosRoute: PosRoute,
+  ProjectsRoute: ProjectsRoute,
   RegisterRoute: RegisterRoute,
   ReportsRoute: ReportsRoute,
   RestaurantRoute: RestaurantRoute,

@@ -90,12 +90,26 @@ export function AppSidebar() {
     return navSections
       .filter((section) => {
         if (section.id === "pos") return company?.enable_retail_mode || company?.enable_wholesale_mode;
+        if (section.id === "inventory") {
+          const hasPhysicalStock = Boolean(
+            company?.enable_retail_mode ||
+              company?.enable_wholesale_mode ||
+              company?.enable_restaurant_mode ||
+              company?.enable_bar_mode
+          );
+          const isServiceOnly = Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation") && !hasPhysicalStock;
+          if (isServiceOnly) return false;
+          return true;
+        }
         if (section.id === "restaurant-pro") return company?.enable_restaurant_mode;
         if (section.id === "bar-pro") return company?.enable_bar_mode;
         if (section.id === "hr") return company?.enable_hr_module;
         if (section.id === "accommodation") return company?.enable_accommodation_module;
         if (section.id === "field-service" || section.id === "consultations") {
           return Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation");
+        }
+        if (section.id === "projects") {
+          return Boolean(company?.enable_project_management);
         }
         return true;
       })

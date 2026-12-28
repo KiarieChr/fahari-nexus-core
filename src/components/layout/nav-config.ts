@@ -17,6 +17,7 @@ import {
   Cpu,
   Wrench,
   Briefcase,
+  FolderKanban,
   type LucideIcon,
 } from "lucide-react";
 
@@ -75,6 +76,9 @@ export const navSections: NavSection[] = [
     icon: Receipt,
     children: [
       { label: "Sales Dashboard", to: "/sales/dashboard" },
+      { label: "Quotations", to: "/sales/quotations" },
+      { label: "Customer POs (LPOs)", to: "/sales/customer-orders" },
+      { label: "Customer Invoices", to: "/sales/invoices" },
       { label: "All Sales (Ledger)", to: "/sales" },
       { label: "M-Pesa Transactions", to: "/sales/mpesa" },
       { label: "Summaries Report", to: "/sales/summaries" },
@@ -107,6 +111,7 @@ export const navSections: NavSection[] = [
   { id: "logistics", label: "Logistics", icon: Truck, to: "/logistics" },
   { id: "field-service", label: "Teams & Field Dispatch", icon: Wrench, to: "/field-service" },
   { id: "consultations", label: "Consultations & Bills", icon: Briefcase, to: "/consultations" },
+  { id: "projects", label: "Project Management", icon: FolderKanban, to: "/projects" },
   { id: "infrastructure", label: "Smart Infrastructure", icon: Cpu, to: "/infrastructure" },
   {
     id: "financials",

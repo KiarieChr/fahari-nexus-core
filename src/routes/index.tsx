@@ -22,6 +22,7 @@ import {
   PackagePlus,
   RefreshCcw,
   Sparkles,
+  Briefcase,
 } from "lucide-react";
 import {
   AreaChart,
@@ -158,7 +159,7 @@ function ExecutiveOverviewPage() {
 
         {/* Workstation Quick Launchers */}
         <div className="flex items-center gap-2 flex-wrap">
-          {(policy.isUnrestricted || policy.allowedSections.has("pos")) && (
+          {(policy.isUnrestricted || policy.allowedSections.has("pos")) && (Boolean(company?.enable_retail_mode) || Boolean(company?.enable_wholesale_mode)) && (
             <Link
               to="/pos"
               className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors"
@@ -167,7 +168,7 @@ function ExecutiveOverviewPage() {
               <span>Launch POS</span>
             </Link>
           )}
-          {(policy.isUnrestricted || policy.allowedSections.has("restaurant-pro")) && (
+          {(policy.isUnrestricted || policy.allowedSections.has("restaurant-pro")) && Boolean(company?.enable_restaurant_mode) && (
             <Link
               to="/restaurant"
               className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors"
@@ -176,7 +177,16 @@ function ExecutiveOverviewPage() {
               <span>Restaurant / KDS</span>
             </Link>
           )}
-          {(policy.isUnrestricted || policy.allowedSections.has("inventory")) && (
+          {(policy.isUnrestricted || policy.allowedSections.has("projects")) && Boolean(company?.enable_project_management) && (
+            <Link
+              to="/projects"
+              className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors"
+            >
+              <Briefcase className="size-4 text-indigo-600" />
+              <span>Projects</span>
+            </Link>
+          )}
+          {(policy.isUnrestricted || policy.allowedSections.has("inventory")) && (Boolean(company?.enable_retail_mode) || Boolean(company?.enable_wholesale_mode) || Boolean(company?.enable_restaurant_mode) || Boolean(company?.enable_bar_mode)) && (
             <Link
               to="/inventory/products"
               className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors"
@@ -289,7 +299,7 @@ function ExecutiveOverviewPage() {
       )}
 
       {/* Inventory Low-Stock & Batch Expiry Alert Banner (Inventory Manager & Admin) */}
-      {policy.receivesInventoryAlerts && (batchAnalytics?.summary?.total_alerts || 0) > 0 && (
+      {policy.receivesInventoryAlerts && (Boolean(company?.enable_retail_mode) || Boolean(company?.enable_wholesale_mode) || Boolean(company?.enable_restaurant_mode) || Boolean(company?.enable_bar_mode)) && (batchAnalytics?.summary?.total_alerts || 0) > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="size-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
@@ -618,37 +628,59 @@ function ExecutiveOverviewPage() {
             </p>
 
             <div className="grid grid-cols-1 gap-2.5 mt-4">
-              <Link
-                to="/inventory/transfers"
-                className="p-3 rounded-2xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors flex items-center justify-between group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="size-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-                    <Boxes className="size-4" />
+              {(Boolean(company?.enable_retail_mode) || Boolean(company?.enable_wholesale_mode) || Boolean(company?.enable_restaurant_mode) || Boolean(company?.enable_bar_mode)) && (
+                <Link
+                  to="/inventory/transfers"
+                  className="p-3 rounded-2xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="size-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                      <Boxes className="size-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Stock Transfers</div>
+                      <div className="text-[11px] text-slate-400">Inter-branch shipments</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">Stock Transfers</div>
-                    <div className="text-[11px] text-slate-400">Inter-branch shipments</div>
-                  </div>
-                </div>
-                <ArrowUpRight className="size-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
-              </Link>
+                  <ArrowUpRight className="size-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                </Link>
+              )}
 
-              <Link
-                to="/sales/mpesa"
-                className="p-3 rounded-2xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors flex items-center justify-between group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="size-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                    <Smartphone className="size-4" />
+              {(company?.enable_retail_mode !== false || company?.enable_wholesale_mode || company?.enable_restaurant_mode || company?.enable_bar_mode || company?.enable_accommodation_module || company?.enable_consultation_mode) && (
+                <Link
+                  to="/sales/mpesa"
+                  className="p-3 rounded-2xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="size-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+                      <Smartphone className="size-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">M-Pesa Reconciliation</div>
+                      <div className="text-[11px] text-slate-400">C2B & STK push ledger</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">M-Pesa Reconciliation</div>
-                    <div className="text-[11px] text-slate-400">C2B & STK push ledger</div>
+                  <ArrowUpRight className="size-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                </Link>
+              )}
+
+              {Boolean(company?.enable_project_management) && (
+                <Link
+                  to="/projects"
+                  className="p-3 rounded-2xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="size-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                      <Briefcase className="size-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Project Management</div>
+                      <div className="text-[11px] text-slate-400">Milestones, onboarding &amp; POs</div>
+                    </div>
                   </div>
-                </div>
-                <ArrowUpRight className="size-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
-              </Link>
+                  <ArrowUpRight className="size-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                </Link>
+              )}
 
               <Link
                 to="/financials/profit-and-loss"

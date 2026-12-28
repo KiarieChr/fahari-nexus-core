@@ -465,3 +465,78 @@ export const useLinkProjectPO = () => {
     },
   });
 };
+
+export const useCreateProject = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      project_type?: string;
+      description?: string;
+      location?: string;
+      client?: number | null;
+      customer?: number | null;
+      team_lead?: number | null;
+      estimated_cost?: number | string;
+      start_date?: string | null;
+      end_date?: string | null;
+      status?: string;
+    }) => {
+      const { data } = await api.post("/api/v1/field-service/projects/", payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useAddProjectMilestone = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      title,
+      description,
+      due_date,
+      order_index,
+      status,
+    }: {
+      projectId: number;
+      title: string;
+      description?: string;
+      due_date?: string | null;
+      order_index?: number;
+      status?: string;
+    }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/add-milestone/`, {
+        title,
+        description,
+        due_date,
+        order_index,
+        status,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useSetMilestoneStatus = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ milestoneId, status }: { milestoneId: number; status: "pending" | "in_progress" | "completed" }) => {
+      const { data } = await api.post(`/api/v1/field-service/milestones/${milestoneId}/set-status/`, { status });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useDeleteProjectMilestone = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (milestoneId: number) => {
+      await api.delete(`/api/v1/field-service/milestones/${milestoneId}/`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};

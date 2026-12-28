@@ -1,0 +1,256 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "./api";
+
+export const useServiceItems = (enabled = true) =>
+  useQuery({
+    queryKey: ["service-items"],
+    enabled,
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/products/?product_type=service");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useCreateServiceItem = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      sku?: string;
+      selling_price: number | string;
+      description?: string;
+    }) => {
+      const generatedSku =
+        payload.sku?.trim() ||
+        `SRV-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      const { data } = await api.post("/api/v1/products/", {
+        ...payload,
+        sku: generatedSku,
+        product_type: "service",
+        is_active: true,
+        track_inventory: false,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["service-items"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+    },
+  });
+};
+
+// --- Sales Quotations ---
+export const useSalesQuotations = () =>
+  useQuery({
+    queryKey: ["sales-quotations"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/sales/quotations/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useCreateSalesQuotation = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: any) => {
+      const { data } = await api.post("/api/v1/sales/quotations/", payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sales-quotations"] }),
+  });
+};
+
+export const useSendQuotationEmail = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      to,
+      subject,
+      message,
+    }: {
+      id: number;
+      to: string;
+      subject?: string;
+      message?: string;
+    }) => {
+      const { data } = await api.post(`/api/v1/sales/quotations/${id}/send-email/`, {
+        to,
+        subject,
+        message,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sales-quotations"] }),
+  });
+};
+
+export const useConvertQuotationToPO = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, customer_po_number }: { id: number; customer_po_number?: string }) => {
+      const { data } = await api.post(`/api/v1/sales/quotations/${id}/convert-to-po/`, {
+        customer_po_number,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sales-quotations"] });
+      qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] });
+    },
+  });
+};
+
+export const useConvertQuotationToInvoice = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, due_date }: { id: number; due_date?: string }) => {
+      const { data } = await api.post(`/api/v1/sales/quotations/${id}/convert-to-invoice/`, {
+        due_date,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sales-quotations"] });
+      qc.invalidateQueries({ queryKey: ["customer-invoices"] });
+    },
+  });
+};
+
+// --- Incoming Customer Purchase Orders (LPOs) ---
+export const useCustomerPOs = () =>
+  useQuery({
+    queryKey: ["customer-purchase-orders"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/sales/customer-orders/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useCreateCustomerPO = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: any) => {
+      const { data } = await api.post("/api/v1/sales/customer-orders/", payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] }),
+  });
+};
+
+export const useCreateInvoiceFromPO = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, due_date }: { id: number; due_date?: string }) => {
+      const { data } = await api.post(`/api/v1/sales/customer-orders/${id}/create-invoice/`, {
+        due_date,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] });
+      qc.invalidateQueries({ queryKey: ["customer-invoices"] });
+    },
+  });
+};
+
+export const useMarkCustomerPOCompleted = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.post(`/api/v1/sales/customer-orders/${id}/mark-completed/`);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] }),
+  });
+};
+
+// --- Customer Invoices (under Sales & Accounting) ---
+export const useCustomerInvoices = () =>
+  useQuery({
+    queryKey: ["customer-invoices"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/accounting/invoices/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+  });
+
+export const useCreateCustomerInvoice = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: any) => {
+      const { data } = await api.post("/api/v1/accounting/invoices/", payload);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-invoices"] }),
+  });
+};
+
+export const useIssueCustomerInvoice = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.post(`/api/v1/accounting/invoices/${id}/issue/`);
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-invoices"] }),
+  });
+};
+
+export const useFiscalizeCustomerInvoice = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, force_online = false }: { id: number; force_online?: boolean }) => {
+      const { data } = await api.post(`/api/v1/accounting/invoices/${id}/fiscalize/`, {
+        force_online,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-invoices"] }),
+  });
+};
+
+export const useSendInvoiceEmail = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      to,
+      subject,
+      message,
+    }: {
+      id: number;
+      to: string;
+      subject?: string;
+      message?: string;
+    }) => {
+      const { data } = await api.post(`/api/v1/accounting/invoices/${id}/send-email/`, {
+        to,
+        subject,
+        message,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer-invoices"] }),
+  });
+};
+
+export const useRecordInvoicePayment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      invoice: number;
+      amount: number | string;
+      payment_method: string;
+      reference?: string;
+      payment_date?: string;
+    }) => {
+      const { data } = await api.post("/api/v1/accounting/payments/", payload);
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customer-invoices"] });
+      qc.invalidateQueries({ queryKey: ["customer-purchase-orders"] });
+    },
+  });
+};
