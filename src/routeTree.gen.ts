@@ -34,6 +34,7 @@ import { Route as SettingsRolesRouteImport } from './routes/settings_.roles'
 import { Route as SettingsAuditRouteImport } from './routes/settings_.audit'
 import { Route as SalesSummariesRouteImport } from './routes/sales.summaries'
 import { Route as SalesSettingsRouteImport } from './routes/sales.settings'
+import { Route as SalesServicesRouteImport } from './routes/sales/services'
 import { Route as SalesQuotationsRouteImport } from './routes/sales/quotations'
 import { Route as SalesMpesaRouteImport } from './routes/sales.mpesa'
 import { Route as SalesLeadsRouteImport } from './routes/sales/leads'
@@ -194,6 +195,11 @@ const SalesSummariesRoute = SalesSummariesRouteImport.update({
 const SalesSettingsRoute = SalesSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => SalesRoute,
+} as any)
+const SalesServicesRoute = SalesServicesRouteImport.update({
+  id: '/services',
+  path: '/services',
   getParentRoute: () => SalesRoute,
 } as any)
 const SalesQuotationsRoute = SalesQuotationsRouteImport.update({
@@ -432,6 +438,7 @@ export interface FileRoutesByFullPath {
   '/sales/leads': typeof SalesLeadsRoute
   '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/quotations': typeof SalesQuotationsRoute
+  '/sales/services': typeof SalesServicesRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -493,6 +500,7 @@ export interface FileRoutesByTo {
   '/sales/leads': typeof SalesLeadsRoute
   '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/quotations': typeof SalesQuotationsRoute
+  '/sales/services': typeof SalesServicesRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings/audit': typeof SettingsAuditRoute
@@ -557,6 +565,7 @@ export interface FileRoutesById {
   '/sales/leads': typeof SalesLeadsRoute
   '/sales/mpesa': typeof SalesMpesaRoute
   '/sales/quotations': typeof SalesQuotationsRoute
+  '/sales/services': typeof SalesServicesRoute
   '/sales/settings': typeof SalesSettingsRoute
   '/sales/summaries': typeof SalesSummariesRoute
   '/settings_/audit': typeof SettingsAuditRoute
@@ -622,6 +631,7 @@ export interface FileRouteTypes {
     | '/sales/leads'
     | '/sales/mpesa'
     | '/sales/quotations'
+    | '/sales/services'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -683,6 +693,7 @@ export interface FileRouteTypes {
     | '/sales/leads'
     | '/sales/mpesa'
     | '/sales/quotations'
+    | '/sales/services'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings/audit'
@@ -746,6 +757,7 @@ export interface FileRouteTypes {
     | '/sales/leads'
     | '/sales/mpesa'
     | '/sales/quotations'
+    | '/sales/services'
     | '/sales/settings'
     | '/sales/summaries'
     | '/settings_/audit'
@@ -977,6 +989,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/sales/settings'
       preLoaderRoute: typeof SalesSettingsRouteImport
+      parentRoute: typeof SalesRoute
+    }
+    '/sales/services': {
+      id: '/sales/services'
+      path: '/services'
+      fullPath: '/sales/services'
+      preLoaderRoute: typeof SalesServicesRouteImport
       parentRoute: typeof SalesRoute
     }
     '/sales/quotations': {
@@ -1267,6 +1286,7 @@ interface SalesRouteChildren {
   SalesLeadsRoute: typeof SalesLeadsRoute
   SalesMpesaRoute: typeof SalesMpesaRoute
   SalesQuotationsRoute: typeof SalesQuotationsRoute
+  SalesServicesRoute: typeof SalesServicesRoute
   SalesSettingsRoute: typeof SalesSettingsRoute
   SalesSummariesRoute: typeof SalesSummariesRoute
   SalesIndexRoute: typeof SalesIndexRoute
@@ -1279,6 +1299,7 @@ const SalesRouteChildren: SalesRouteChildren = {
   SalesLeadsRoute: SalesLeadsRoute,
   SalesMpesaRoute: SalesMpesaRoute,
   SalesQuotationsRoute: SalesQuotationsRoute,
+  SalesServicesRoute: SalesServicesRoute,
   SalesSettingsRoute: SalesSettingsRoute,
   SalesSummariesRoute: SalesSummariesRoute,
   SalesIndexRoute: SalesIndexRoute,

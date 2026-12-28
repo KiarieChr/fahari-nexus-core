@@ -80,6 +80,7 @@ export const navSections: NavSection[] = [
       { label: "Quotations", to: "/sales/quotations" },
       { label: "Customer POs (LPOs)", to: "/sales/customer-orders" },
       { label: "Customer Invoices", to: "/sales/invoices" },
+      { label: "Service Catalog", to: "/sales/services" },
       { label: "All Sales (Ledger)", to: "/sales" },
       { label: "M-Pesa Transactions", to: "/sales/mpesa" },
       { label: "Summaries Report", to: "/sales/summaries" },

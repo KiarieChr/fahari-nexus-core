@@ -59,7 +59,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{css,html,ico,png,svg,woff2}', 'assets/index-*.js'],
+        globPatterns: ['**/*.{css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           // 1. Google Fonts Cache First
           {
@@ -91,7 +91,22 @@ export default defineConfig({
               },
             },
           },
-          // 3. Static POS & Catalog API queries for instant repeat loads
+          // 3. Cache lazy-loaded JS route & vendor chunks on demand
+          {
+            urlPattern: /\/assets\/.*\.js$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'js-chunks-cache',
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          // 4. Static POS & Catalog API queries for instant repeat loads
           {
             urlPattern: /\/api\/v1\/(products|categories|tables)\//i,
             handler: 'StaleWhileRevalidate',
@@ -117,7 +132,6 @@ export default defineConfig({
           'react-vendor': ['react', 'react-dom'],
           'tanstack-vendor': ['@tanstack/react-router', '@tanstack/react-query'],
           'charts-vendor': ['recharts'],
-          'excel-vendor': ['xlsx'],
           'icons-vendor': ['lucide-react'],
         },
       },
