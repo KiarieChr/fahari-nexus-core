@@ -48,6 +48,17 @@ export const Route = createFileRoute("/reports")({
 
 const REPORT_SECTIONS = [
   {
+    group: "B2B Sales & Pipeline",
+    items: [
+      { id: "lead_pipeline", label: "Leads & Follow-ups", icon: TrendingUp, desc: "Lead funnel, follow-up activity & conversion rate" },
+      { id: "quotations_pipeline", label: "Quotations & Win Rate", icon: FileText, desc: "Quoted pipeline value, conversions & expiries" },
+      { id: "customer_lpo_report", label: "Customer LPOs & Fulfillment", icon: ClipboardCheck, desc: "Received LPOs, projects & invoicing status" },
+      { id: "invoice_collections_aging", label: "Invoicing & A/R Aging", icon: Coins, desc: "Collections, balances due & aging buckets" },
+      { id: "etims_tax_register", label: "KRA eTIMS & VAT Register", icon: ShieldAlert, desc: "Fiscalized invoices, CUINs & output VAT" },
+      { id: "delivery_pod_audit", label: "Delivery Notes & POD", icon: Package, desc: "Dispatches, delivery notes & recipient signatures" },
+    ]
+  },
+  {
     group: "Sales & Financials",
     items: [
       { id: "sales_summary", label: "Sales Summary", icon: BarChart3, desc: "Daily volume and revenue insights" },
@@ -137,6 +148,7 @@ function ReportsPage() {
   );
 
   const visibleSections = useMemo(() => {
+    const hasAnyPosMode = hasFoodBevMode || hasRetailOrWholesaleMode;
     const foodBevOnlyIds = new Set([
       "food_cost_percentage",
       "gross_profit_per_dish",
@@ -148,10 +160,21 @@ function ReportsPage() {
       "high_value_tracking",
       "void_comp",
     ]);
-    const retailOnlyIds = new Set(["dead_stock"]);
+    const retailOnlyIds = new Set(["dead_stock", "stock_valuation"]);
+    const stockHeavyGroups = new Set([
+      "Stock & Inventory Control",
+      "Food Costing & Margin Control",
+      "Consumption & Usage",
+      "Movements & Departmental Transfers",
+      "Forecasting & Demand Projections",
+      "Audit & Regulatory Compliance",
+    ]);
 
     return REPORT_SECTIONS.map((section) => {
       if (section.group === "Food Costing & Margin Control" && !hasFoodBevMode) {
+        return { ...section, items: [] };
+      }
+      if (company && !hasAnyPosMode && stockHeavyGroups.has(section.group)) {
         return { ...section, items: [] };
       }
 
@@ -728,6 +751,14 @@ function ReportsPage() {
                                   "total_valuation",
                                   "calculated_unit_cost",
                                   "estimated_cost",
+                                  "estimated_value",
+                                  "subtotal",
+                                  "tax_amount",
+                                  "total",
+                                  "amount_paid",
+                                  "balance_due",
+                                  "days_overdue",
+                                  "followups_count",
                                   "tied_capital",
                                   "portions_sold",
                                   "expected_usage",
@@ -746,7 +777,7 @@ function ReportsPage() {
                                     )}
                                   >
                                     {isNumeric ? (
-                                      ["price", "value", "cost", "sales", "valuation", "capital"].some(
+                                      ["price", "value", "cost", "sales", "valuation", "capital", "subtotal", "tax_amount", "total", "amount_paid", "balance_due"].some(
                                         (x) => key.toLowerCase().includes(x)
                                       ) ? (
                                         <span

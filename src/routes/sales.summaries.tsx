@@ -12,9 +12,12 @@ import {
   ShoppingCart,
   Percent,
   Layers,
+  BarChart3,
 } from "lucide-react";
 import { useSales, useBranches, useCompany } from "@/lib/api-hooks";
+import { useCustomerInvoices } from "@/lib/api-sales-docs";
 import { cn } from "@/lib/utils";
+import { PipelineReportModal, type PipelineReportType } from "@/components/reports/PipelineReportModal";
 
 export const Route = createFileRoute("/sales/summaries")({
   head: () => ({
@@ -34,10 +37,20 @@ function SalesSummariesReportPage() {
   const [period, setPeriod] = useState<"today" | "week" | "month" | "all">("month");
   const [branchFilter, setBranchFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [pipelineModalType, setPipelineModalType] = useState<PipelineReportType | null>(null);
 
   const { data: salesData, isLoading, refetch, isFetching } = useSales();
+  const { data: invoicesData = [] } = useCustomerInvoices();
   const { data: branchesData } = useBranches();
   const { data: company } = useCompany();
+
+  const isB2BOnly = Boolean(
+    company &&
+      !company.enable_retail_mode &&
+      !company.enable_wholesale_mode &&
+      !company.enable_restaurant_mode &&
+      !company.enable_bar_mode
+  );
 
   const branches = useMemo(() => {
     if (!branchesData) return [];
@@ -92,9 +105,51 @@ function SalesSummariesReportPage() {
     });
   }, [modeFilteredSales, branchFilter, period]);
 
-  // 3. Group rows dynamically by Day, Category, or Payment Method
+  // 3. Group rows dynamically by Day, Category/Client, or Payment Method
   const groupedRows = useMemo(() => {
     const map = new Map<string, { dimension: string; count: number; revenue: number; tax: number }>();
+
+    if (isB2BOnly) {
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const weekAgo = startOfToday - 6 * 86400000;
+      const monthAgo = startOfToday - 29 * 86400000;
+      const invList: any[] = (Array.isArray(invoicesData) ? invoicesData : []).filter(
+        (i: any) => i.status !== "Void"
+      );
+
+      invList.forEach((inv: any) => {
+        const dtMs = new Date(inv.issue_date || inv.created_on).getTime();
+        if (!isNaN(dtMs)) {
+          if (period === "today" && dtMs < startOfToday) return;
+          if (period === "week" && dtMs < weekAgo) return;
+          if (period === "month" && dtMs < monthAgo) return;
+        }
+        const rev = Number(inv.total || 0);
+        const taxAmt = Number(inv.tax_amount || 0);
+        let key = "General";
+        if (groupBy === "day") {
+          const dt = new Date(inv.issue_date || inv.created_on);
+          key = isNaN(dt.getTime())
+            ? "Unknown Date"
+            : dt.toLocaleDateString("en-KE", { dateStyle: "medium" });
+        } else if (groupBy === "payment") {
+          key = (inv.status || "Draft").toUpperCase();
+        } else {
+          key = inv.client_name || "Valued Client";
+        }
+        const prev = map.get(key) || { dimension: key, count: 0, revenue: 0, tax: 0 };
+        prev.count += 1;
+        prev.revenue += rev;
+        prev.tax += taxAmt;
+        map.set(key, prev);
+      });
+
+      const rows = Array.from(map.values());
+      if (!searchQuery.trim()) return rows;
+      const q = searchQuery.toLowerCase();
+      return rows.filter((r) => r.dimension.toLowerCase().includes(q));
+    }
 
     scopedSales.forEach((s: any) => {
       const rev = Number(s.total || s.amount_paid || 0);
@@ -151,7 +206,7 @@ function SalesSummariesReportPage() {
     if (!searchQuery.trim()) return rows;
     const q = searchQuery.toLowerCase();
     return rows.filter((r) => r.dimension.toLowerCase().includes(q));
-  }, [scopedSales, groupBy, searchQuery, company]);
+  }, [scopedSales, groupBy, searchQuery, company, isB2BOnly, invoicesData, period]);
 
   const totalRevenue = groupedRows.reduce((acc, r) => acc + r.revenue, 0);
   const totalTax = groupedRows.reduce((acc, r) => acc + r.tax, 0);
@@ -240,6 +295,13 @@ function SalesSummariesReportPage() {
               <span>Export CSV</span>
             </button>
             <button
+              onClick={() => setPipelineModalType("invoice_collections_aging")}
+              className="h-10 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <BarChart3 className="size-3.5" />
+              <span>B2B &amp; Branded PDF</span>
+            </button>
+            <button
               onClick={() => window.print()}
               className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
@@ -250,6 +312,32 @@ function SalesSummariesReportPage() {
         </div>
 
         {/* 4 KPI Summary Cards */}
+        {activeModesLabel === "No Active Modes" && (
+          <div className="bg-white border border-teal-200/80 rounded-2xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-slate-900">B2B &amp; Service Pipeline Reports (Document Studio PDF Ready)</p>
+              <p className="text-[11px] text-slate-500">POS, Wholesale, and Restaurant modes are inactive. Launch any B2B pipeline report below:</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ["lead_pipeline", "Leads Funnel"],
+                ["quotations_pipeline", "Quotations"],
+                ["customer_lpo_report", "Customer LPOs"],
+                ["invoice_collections_aging", "Invoices & Aging"],
+                ["etims_tax_register", "eTIMS Register"],
+                ["delivery_pod_audit", "Delivery POD"],
+              ] as [PipelineReportType, string][]).map(([type, label]) => (
+                <button
+                  key={type}
+                  onClick={() => setPipelineModalType(type)}
+                  className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5">
             <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
@@ -466,6 +554,11 @@ function SalesSummariesReportPage() {
           </div>
         </div>
       </div>
+      <PipelineReportModal
+        open={Boolean(pipelineModalType)}
+        onClose={() => setPipelineModalType(null)}
+        reportType={pipelineModalType || "invoice_collections_aging"}
+      />
     </div>
   );
 }

@@ -12,7 +12,12 @@ import {
   X,
   UserCheck,
   Building2,
+  BarChart3,
+  LayoutGrid,
+  List,
+  AlertTriangle,
 } from "lucide-react";
+import { PipelineReportModal } from "../../components/reports/PipelineReportModal";
 import {
   useSalesLeads,
   useCreateSalesLead,
@@ -53,6 +58,9 @@ function SalesLeadsPage() {
   const [stageFilter, setStageFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
+  const [dueOnly, setDueOnly] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -81,9 +89,15 @@ function SalesLeadsPage() {
     [leadList, selectedLeadId]
   );
 
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const isLeadOverdue = (l: any) =>
+    Boolean(l.next_followup_date && l.next_followup_date <= todayIso && !["won", "lost"].includes(l.stage));
+
   const filtered = useMemo(() => {
     return leadList.filter((l) => {
       if (stageFilter !== "all" && l.stage !== stageFilter) return false;
+      if (dueOnly && !isLeadOverdue(l)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const hay = `${l.lead_number} ${l.name} ${l.organization} ${l.email} ${l.phone}`.toLowerCase();
@@ -91,7 +105,7 @@ function SalesLeadsPage() {
       }
       return true;
     });
-  }, [leadList, stageFilter, search]);
+  }, [leadList, stageFilter, search, dueOnly, todayIso]);
 
   const counts = useMemo(() => {
     return {
@@ -99,8 +113,12 @@ function SalesLeadsPage() {
       active: leadList.filter((l) => !["won", "lost"].includes(l.stage)).length,
       quoted: leadList.filter((l) => l.stage === "proposal_sent").length,
       won: leadList.filter((l) => l.stage === "won").length,
+      pipelineValue: leadList
+        .filter((l) => l.stage !== "lost")
+        .reduce((s, l) => s + Number(l.estimated_value || 0), 0),
+      dueCount: leadList.filter((l) => isLeadOverdue(l)).length,
     };
-  }, [leadList]);
+  }, [leadList, todayIso]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,16 +197,24 @@ function SalesLeadsPage() {
             Track prospects, log calls &amp; visits, and convert leads through Quotations → Customer POs (Projects) → eTIMS Invoices.
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
-        >
-          <Plus className="size-4" /> New Lead
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowReportModal(true)}
+            className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <BarChart3 className="size-4 text-teal-700" /> Leads Report
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <Plus className="size-4" /> New Lead
+          </button>
+        </div>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
           <p className="text-[10px] font-bold uppercase text-slate-400">Total Leads</p>
           <p className="text-2xl font-black text-slate-900 mt-1">{counts.total}</p>
@@ -197,9 +223,15 @@ function SalesLeadsPage() {
           <p className="text-[10px] font-bold uppercase text-sky-600">Active Pipeline</p>
           <p className="text-2xl font-black text-sky-700 mt-1">{counts.active}</p>
         </div>
-        <div className="bg-white border border-purple-200/80 rounded-2xl p-4 shadow-2xs">
-          <p className="text-[10px] font-bold uppercase text-purple-600">Quotes Sent</p>
-          <p className="text-2xl font-black text-purple-700 mt-1">{counts.quoted}</p>
+        <div className="bg-white border border-indigo-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-indigo-600">Pipeline Value</p>
+          <p className="text-xl font-black text-indigo-700 mt-1 tabular-nums">
+            KES {counts.pipelineValue.toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-amber-600">Due Follow-ups</p>
+          <p className="text-2xl font-black text-amber-700 mt-1">{counts.dueCount}</p>
         </div>
         <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs">
           <p className="text-[10px] font-bold uppercase text-emerald-600">Won Deals</p>
@@ -208,7 +240,7 @@ function SalesLeadsPage() {
       </div>
 
       {/* Stage Filter & Search */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             onClick={() => setStageFilter("all")}
@@ -231,20 +263,107 @@ function SalesLeadsPage() {
               {s.label}
             </button>
           ))}
+          <button
+            onClick={() => setDueOnly((v) => !v)}
+            className={cn(
+              "px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer border",
+              dueOnly
+                ? "bg-amber-600 text-white border-amber-600"
+                : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+            )}
+          >
+            <AlertTriangle className="size-3" /> Due ({counts.dueCount})
+          </button>
         </div>
-        <div className="relative w-full md:w-72">
-          <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search leads, companies, phones..."
-            className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none"
-          />
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl">
+            <button
+              onClick={() => setViewMode("list")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer",
+                viewMode === "list" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
+              )}
+            >
+              <List className="size-3.5" /> List
+            </button>
+            <button
+              onClick={() => setViewMode("kanban")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer",
+                viewMode === "kanban" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
+              )}
+            >
+              <LayoutGrid className="size-3.5" /> Board
+            </button>
+          </div>
+          <div className="relative w-full md:w-64">
+            <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search leads, companies..."
+              className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Leads Table */}
+      {/* Leads Kanban Board or Table */}
+      {viewMode === "kanban" ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4">
+          {STAGES.map((st) => {
+            const colLeads = filtered.filter((l) => l.stage === st.key);
+            const colVal = colLeads.reduce((s, l) => s + Number(l.estimated_value || 0), 0);
+            return (
+              <div
+                key={st.key}
+                className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-col gap-3 min-h-[260px]"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <span className={cn("px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border", st.badge)}>
+                    {st.label} ({colLeads.length})
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-slate-500">
+                    KES {colVal.toLocaleString()}
+                  </span>
+                </div>
+                <div className="space-y-2.5 flex-1">
+                  {colLeads.length === 0 ? (
+                    <p className="text-[11px] text-slate-400 text-center py-6">No leads</p>
+                  ) : (
+                    colLeads.map((lead) => (
+                      <div
+                        key={lead.id}
+                        onClick={() => setSelectedLeadId(lead.id)}
+                        className="p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 bg-slate-50/50 hover:bg-white transition-all cursor-pointer space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-bold text-xs text-slate-900">{lead.name}</div>
+                          {isLeadOverdue(lead) && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9px] font-bold shrink-0">
+                              Due
+                            </span>
+                          )}
+                        </div>
+                        {lead.organization && (
+                          <div className="text-[11px] text-slate-500 truncate">{lead.organization}</div>
+                        )}
+                        <div className="flex items-center justify-between pt-1 text-[11px]">
+                          <span className="text-slate-400">{lead.followup_count || 0} log(s)</span>
+                          <span className="font-mono font-bold text-indigo-700">
+                            KES {Number(lead.estimated_value || 0).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -337,6 +456,7 @@ function SalesLeadsPage() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Create Lead Modal */}
       {showCreate && (
@@ -594,6 +714,12 @@ function SalesLeadsPage() {
           </div>
         </div>
       )}
+      <PipelineReportModal
+        open={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        reportType="lead_pipeline"
+        title="Sales Leads & Follow-up Conversion Report"
+      />
     </div>
   );
 }

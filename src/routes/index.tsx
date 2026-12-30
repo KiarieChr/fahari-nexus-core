@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import {
   TrendingUp,
   ShoppingCart,
@@ -41,7 +41,8 @@ import {
 } from "recharts";
 import { useDashboardStats, useCompany, useUserProfile, useBatchAnalytics } from "@/lib/api-hooks";
 import { useMyFieldOverview, useClockIn, useClockOut } from "@/lib/api-field-service";
-import { WORKSPACES, getWorkspacePolicy, useWorkspaceStore } from "@/lib/workspaces";
+import { WORKSPACES, getWorkspacePolicy, isServiceBusinessCompany, useWorkspaceStore } from "@/lib/workspaces";
+import { ServiceOperationsDashboard } from "@/components/dashboard/ServiceOperationsDashboard";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -61,13 +62,34 @@ function ExecutiveOverviewPage() {
   const { data: stats, isLoading: statsLoading, refetch } = useDashboardStats();
   const { data: company } = useCompany();
   const { data: profile } = useUserProfile();
-  const isConsultationOrg = Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation");
+  const isConsultationOrg = Boolean(
+    company?.enable_consultation_mode ||
+      company?.enable_project_management ||
+      company?.enable_teams_dispatch ||
+      company?.business_profile === "consultation"
+  );
   const { data: myFieldOverview } = useMyFieldOverview(isConsultationOrg);
   const clockIn = useClockIn();
   const clockOut = useClockOut();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
-  const policy = getWorkspacePolicy(profile, selectedWorkspace);
+  const policy = getWorkspacePolicy(profile, selectedWorkspace, company);
   const { data: batchAnalytics } = useBatchAnalytics();
+
+  if (!policy.isUnrestricted && policy.activeIds[0] === "my-workspace" && isServiceBusinessCompany(company)) {
+    return <Navigate to="/my-workspace" />;
+  }
+
+  if (isServiceBusinessCompany(company)) {
+    return (
+      <ServiceOperationsDashboard
+        company={company}
+        profile={profile}
+        policy={policy}
+        stats={stats}
+        onRefresh={() => refetch()}
+      />
+    );
+  }
 
   const canViewSalesMetrics =
     policy.isUnrestricted ||
@@ -247,6 +269,12 @@ function ExecutiveOverviewPage() {
               <Link to="/field-service" className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 flex items-center hover:bg-slate-50">
                 Field Dispatch
               </Link>
+              <Link to="/field-service/work-plans" className="h-9 px-3.5 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-bold text-indigo-700 flex items-center hover:bg-indigo-100">
+                Work Plans
+              </Link>
+              <Link to="/field-service/facilitations" className="h-9 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-700 flex items-center hover:bg-emerald-100">
+                Facilitations
+              </Link>
               <Link to="/consultations" className="h-9 px-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 flex items-center hover:bg-slate-50">
                 Consultations &amp; Bills
               </Link>
@@ -295,6 +323,106 @@ function ExecutiveOverviewPage() {
               </div>
             </div>
           </div>
+
+          {myFieldOverview.project_overview && (
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80">
+                  <p className="text-[10px] font-bold uppercase text-indigo-600">Projects Assigned</p>
+                  <p className="text-xl font-black text-indigo-900 mt-0.5">
+                    {myFieldOverview.project_overview.projects_assigned_count ?? 0}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                  <p className="text-[10px] font-bold uppercase text-emerald-600">Projects Completed</p>
+                  <p className="text-xl font-black text-emerald-900 mt-0.5">
+                    {myFieldOverview.project_overview.projects_completed_count ?? 0}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                  <p className="text-[10px] font-bold uppercase text-amber-700">Budgets Facilitated</p>
+                  <p className="text-lg font-black text-amber-900 mt-0.5 tabular-nums">
+                    KES {Number(myFieldOverview.project_overview.budgets_facilitated_total || 0).toLocaleString()}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-200/80">
+                  <p className="text-[10px] font-bold uppercase text-teal-700">Approved / Disbursed</p>
+                  <p className="text-lg font-black text-teal-900 mt-0.5 tabular-nums">
+                    KES {Number(myFieldOverview.project_overview.budgets_approved_total || 0).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              {(myFieldOverview.work_plans || []).length > 0 && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase text-slate-500">
+                      Recent Work Plans ({myFieldOverview.work_plans.length})
+                    </span>
+                    <Link to="/field-service/work-plans" className="text-[11px] font-bold text-indigo-600 hover:underline">
+                      Manage Work Plans →
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {myFieldOverview.work_plans.slice(0, 3).map((wp: any) => (
+                      <div key={wp.id} className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 truncate">{wp.title}</div>
+                          <div className="text-[10px] text-slate-400 truncate">{wp.project_name}</div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold uppercase shrink-0">
+                          {wp.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(myFieldOverview.project_overview.assigned_projects || []).length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  {myFieldOverview.project_overview.assigned_projects.map((p: any) => (
+                    <div key={p.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900">{p.name}</div>
+                          {p.client_name && <div className="text-[11px] text-slate-500">{p.client_name}</div>}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase">
+                          {String(p.status || "").replace("_", " ")}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-slate-500">
+                          <span>Milestones {p.milestone_progress?.completed || 0}/{p.milestone_progress?.total || 0}</span>
+                          <span className="font-bold">{p.milestone_progress?.percent || 0}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${p.milestone_progress?.percent || 0}%` }} />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <Link
+                          to="/projects/$projectId"
+                          params={{ projectId: p.slug || String(p.id) }}
+                          className="text-[11px] font-bold text-indigo-600 hover:underline"
+                        >
+                          Workspace →
+                        </Link>
+                        <Link
+                          to="/projects/$projectId/updates"
+                          params={{ projectId: p.slug || String(p.id) }}
+                          className="text-[11px] font-bold text-teal-700 hover:underline"
+                        >
+                          Post Update / OCR →
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

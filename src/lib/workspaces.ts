@@ -3,6 +3,8 @@ import { persist } from "zustand/middleware";
 
 export type WorkspaceId =
   | "admin"
+  | "my-workspace"
+  | "service"
   | "cashier"
   | "chef"
   | "waiter"
@@ -34,6 +36,47 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDefinition> = {
     defaultRoute: "/",
     sections: "*",
     receivesInventoryAlerts: true,
+  },
+  "my-workspace": {
+    id: "my-workspace",
+    label: "My Workspace",
+    shortLabel: "My Workspace",
+    description: "Personal tasks, assigned projects, facilitations, attendance, leave & reports.",
+    defaultRoute: "/my-workspace",
+    sections: [
+      "my-overview",
+      "my-tasks",
+      "my-projects",
+      "my-facilitations",
+      "my-attendance",
+      "my-leave",
+      "my-reports",
+      "my-documents",
+      "settings",
+    ],
+    childAllowlist: {
+      settings: ["/settings"],
+    },
+  },
+  service: {
+    id: "service",
+    label: "Service & Projects",
+    shortLabel: "Service",
+    description: "Assigned projects, work plans, facilitations, field dispatch & client directory.",
+    defaultRoute: "/",
+    sections: ["overview", "projects", "field-service", "customers", "consultations", "sales", "settings"],
+    childAllowlist: {
+      "field-service": [
+        "/field-service",
+        "/field-service/dispatch",
+        "/field-service/teams",
+        "/field-service/work-plans",
+        "/field-service/facilitations",
+        "/field-service/contracts",
+      ],
+      sales: ["/sales/leads", "/sales/quotations", "/sales/customer-orders", "/sales/invoices", "/sales/services"],
+      settings: ["/settings"],
+    },
   },
   cashier: {
     id: "cashier",
@@ -149,10 +192,46 @@ function matchRoleToWorkspace(roleName: string): WorkspaceId | null {
   if (r.includes("accommod") || r.includes("lodge") || r.includes("front desk") || r.includes("reception") || r.includes("housekeep")) {
     return "accommodation";
   }
+  if (
+    r.includes("service") ||
+    r.includes("field") ||
+    r.includes("tech") ||
+    r.includes("engineer") ||
+    r.includes("consult") ||
+    r.includes("project") ||
+    r.includes("lead") ||
+    r.includes("staff")
+  ) {
+    return "service";
+  }
   return null;
 }
 
-export function resolveUserWorkspaces(profile: any): WorkspaceId[] {
+export function isServiceBusinessCompany(company?: any): boolean {
+  if (!company) return false;
+  const hasServiceModule = Boolean(
+    company.enable_consultation_mode ||
+      company.enable_project_management ||
+      company.enable_teams_dispatch ||
+      company.business_profile === "consultation"
+  );
+  const hasRetailOrHospitality = Boolean(
+    company.enable_retail_mode ||
+      company.enable_wholesale_mode ||
+      company.enable_restaurant_mode ||
+      company.enable_bar_mode
+  );
+  return hasServiceModule && !hasRetailOrHospitality;
+}
+
+export function hasAnyPermission(profile: any, perms: string[]): boolean {
+  if (!profile) return false;
+  if (profile.is_superuser) return true;
+  const userPerms: string[] = Array.isArray(profile.permissions) ? profile.permissions : [];
+  return perms.some((p) => userPerms.includes(p));
+}
+
+export function resolveUserWorkspaces(profile: any, company?: any): WorkspaceId[] {
   if (!profile) return ["admin"];
   if (profile.is_superuser) return ["admin"];
 
@@ -176,8 +255,63 @@ export function resolveUserWorkspaces(profile: any): WorkspaceId[] {
     if (ws) matched.add(ws);
   }
 
+  // Permission-based workspace derivation (progressive RBAC)
+  if (
+    hasAnyPermission(profile, [
+      "project_management.add_project",
+      "project_management.change_project",
+      "project_management.view_project",
+      "project_management.add_serviceteam",
+      "project_management.change_serviceteam",
+      "project_management.change_task",
+    ])
+  ) {
+    matched.add("service");
+  }
+  if (
+    hasAnyPermission(profile, [
+      "accounting.can_approve_expense",
+      "accounting.view_expense",
+      "accounting.view_invoice",
+      "accounting.view_ledger",
+    ])
+  ) {
+    matched.add("accountant");
+  }
+  if (
+    hasAnyPermission(profile, [
+      "hr.view_employee",
+      "hr.change_employee",
+      "attendance.change_leaveapplication",
+    ])
+  ) {
+    matched.add("hr");
+  }
+
   if (matched.has("admin")) return ["admin"];
-  if (matched.size === 0) return ["cashier"];
+
+  const co = company || profile?.company;
+  const serviceCompany = isServiceBusinessCompany(co);
+  if (serviceCompany) {
+    // Ordinary employees in service-based companies always start in My Workspace;
+    // elevated roles/permissions appear alongside it.
+    const rest = Array.from(matched).filter((w) => w !== "my-workspace" && w !== "service");
+    const hasElevatedServicePerms =
+      matched.has("service") &&
+      hasAnyPermission(profile, [
+        "project_management.add_project",
+        "project_management.change_project",
+        "project_management.add_serviceteam",
+        "project_management.change_task",
+      ]);
+    return hasElevatedServicePerms
+      ? ["my-workspace", "service", ...rest]
+      : ["my-workspace", ...rest];
+  }
+
+  if (matched.size === 0) {
+    return ["cashier"];
+  }
   return Array.from(matched);
 }
 
@@ -192,9 +326,10 @@ export interface MergedWorkspacePolicy {
 
 export function getWorkspacePolicy(
   profile: any,
-  selectedWorkspace: "merged" | WorkspaceId = "merged"
+  selectedWorkspace: "merged" | WorkspaceId = "merged",
+  company?: any
 ): MergedWorkspacePolicy {
-  const assignedWorkspaces = resolveUserWorkspaces(profile);
+  const assignedWorkspaces = resolveUserWorkspaces(profile, company);
   const activeIds =
     selectedWorkspace !== "merged" && assignedWorkspaces.includes(selectedWorkspace)
       ? [selectedWorkspace]
@@ -234,6 +369,25 @@ export function getWorkspacePolicy(
     }
   }
 
+  // Progressive permission-based section unlocks (only in merged mode or non-strict view)
+  if (selectedWorkspace === "merged") {
+    if (hasAnyPermission(profile, ["project_management.add_project", "project_management.change_project", "project_management.view_project"])) {
+      allowedSections.add("projects");
+    }
+    if (hasAnyPermission(profile, ["project_management.add_serviceteam", "project_management.change_serviceteam", "project_management.change_task", "project_management.view_serviceteam"])) {
+      allowedSections.add("field-service");
+    }
+    if (hasAnyPermission(profile, ["accounting.can_approve_expense", "accounting.view_expense", "accounting.view_invoice"])) {
+      allowedSections.add("financials");
+    }
+    if (hasAnyPermission(profile, ["hr.view_employee", "hr.change_employee", "attendance.change_leaveapplication"])) {
+      allowedSections.add("hr");
+    }
+    if (hasAnyPermission(profile, ["accounts.view_user", "accounts.change_user", "auth.view_group"])) {
+      allowedSections.add("access");
+    }
+  }
+
   return {
     assignedWorkspaces,
     activeIds,
@@ -244,12 +398,15 @@ export function getWorkspacePolicy(
   };
 }
 
-const PUBLIC_OR_SELF_ROUTES = ["/", "/login", "/register", "/verify-link", "/changelog", "/settings"];
+const PUBLIC_OR_SELF_ROUTES = ["/", "/login", "/register", "/verify-link", "/changelog", "/settings", "/approvals"];
 
 export function isRouteAllowedForPolicy(pathname: string, policy: MergedWorkspacePolicy): boolean {
   if (policy.isUnrestricted) return true;
   if (PUBLIC_OR_SELF_ROUTES.includes(pathname) || pathname.startsWith("/quote/")) return true;
 
+  if (pathname.startsWith("/my-workspace")) {
+    return policy.allowedSections.has("my-overview") || policy.activeIds.includes("my-workspace");
+  }
   if (pathname === "/sales/settings") {
     return policy.allowedSections.has("company") || policy.allowedSections.has("financials");
   }
@@ -269,6 +426,9 @@ export function isRouteAllowedForPolicy(pathname: string, policy: MergedWorkspac
   if (pathname.startsWith("/sales")) return policy.allowedSections.has("sales");
   if (pathname.startsWith("/customers")) return policy.allowedSections.has("customers");
   if (pathname.startsWith("/hr")) return policy.allowedSections.has("hr");
+  if (pathname.startsWith("/projects")) return policy.allowedSections.has("projects");
+  if (pathname.startsWith("/field-service")) return policy.allowedSections.has("field-service");
+  if (pathname.startsWith("/consultations")) return policy.allowedSections.has("consultations");
   if (pathname.startsWith("/accommodation")) return policy.allowedSections.has("accommodation");
   if (pathname.startsWith("/logistics")) return policy.allowedSections.has("logistics");
   if (pathname.startsWith("/infrastructure")) return policy.allowedSections.has("infrastructure") || policy.allowedSections.has("company");

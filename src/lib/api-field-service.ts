@@ -407,6 +407,16 @@ export const useProjects = () =>
     },
   });
 
+export const useProject = (projectId: string | number | undefined) =>
+  useQuery({
+    queryKey: ["field-service-projects", String(projectId || "")],
+    enabled: Boolean(projectId),
+    queryFn: async () => {
+      const { data } = await api.get(`/api/v1/field-service/projects/${projectId}/`);
+      return data;
+    },
+  });
+
 export const useProjectPurchaseOrders = () =>
   useQuery({
     queryKey: ["field-service-project-pos"],
@@ -536,6 +546,50 @@ export const useDeleteProjectMilestone = () => {
   return useMutation({
     mutationFn: async (milestoneId: number) => {
       await api.delete(`/api/v1/field-service/milestones/${milestoneId}/`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useAddProjectTask = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      title,
+      assigned_to,
+      schedule_cadence,
+      start_date,
+      description,
+    }: {
+      projectId: number;
+      title: string;
+      assigned_to?: number | null;
+      schedule_cadence?: string;
+      start_date?: string | null;
+      description?: string;
+    }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/add-task/`, {
+        title,
+        assigned_to,
+        schedule_cadence,
+        start_date,
+        description,
+      });
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
+  });
+};
+
+export const useAssignProjectManager = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, employee_id }: { projectId: number; employee_id: number }) => {
+      const { data } = await api.post(`/api/v1/field-service/projects/${projectId}/assign-manager/`, {
+        employee_id,
+      });
+      return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["field-service-projects"] }),
   });

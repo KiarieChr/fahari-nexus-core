@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { 
@@ -21,6 +21,10 @@ import {
   AlertCircle,
   Shield,
   X,
+  RefreshCw,
+  Calendar,
+  ArrowDownRight,
+  Link2,
 } from "lucide-react";
 import { 
   useCustomers, 
@@ -29,7 +33,8 @@ import {
   useRecordDebtPayment,
   useCreateCustomer,
   useUpdateCustomer,
-  useDeleteCustomer
+  useDeleteCustomer,
+  useCompany,
 } from "@/lib/api-hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,6 +93,16 @@ function CustomersDashboard() {
   const [customerToEdit, setCustomerToEdit] = useState<any>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState<any>(null);
+  const [isSyncingClients, setIsSyncingClients] = useState(false);
+  const queryClient = useQueryClient();
+  const { data: company } = useCompany();
+  const isServiceSetup = Boolean(
+    company &&
+      !company.enable_retail_mode &&
+      !company.enable_wholesale_mode &&
+      !company.enable_restaurant_mode &&
+      !company.enable_bar_mode
+  );
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
 
   const { data: customersData, isLoading } = useCustomers({ search: searchTerm });
@@ -124,6 +139,25 @@ function CustomersDashboard() {
     setIsHistorySheetOpen(true);
   };
 
+  const handleSyncWithClients = async () => {
+    setIsSyncingClients(true);
+    try {
+      const { data } = await api.post("/api/v1/customers/sync-clients/");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customers"] }),
+        queryClient.invalidateQueries({ queryKey: ["clients"] }),
+        queryClient.invalidateQueries({ queryKey: ["clients-directory"] }),
+      ]);
+      toast.success(
+        `Sync complete: ${data.clients_created ?? 0} client(s) & ${data.customers_created ?? 0} customer(s) created, ${data.linked_existing ?? 0} linked.`
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to sync customers and clients.");
+    } finally {
+      setIsSyncingClients(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f1f5f9] p-4 sm:p-6 md:p-8 font-sans animate-in fade-in duration-300">
       <div className="max-w-7xl mx-auto space-y-6">
@@ -145,6 +179,15 @@ function CustomersDashboard() {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            <Button
+              variant="outline"
+              onClick={handleSyncWithClients}
+              disabled={isSyncingClients}
+              className="h-10 px-4 rounded-xl border-teal-200 bg-teal-50/60 hover:bg-teal-100/70 text-teal-800 font-bold text-xs flex items-center gap-2 shadow-2xs cursor-pointer"
+            >
+              <RefreshCw className={cn("size-3.5 text-teal-700", isSyncingClients && "animate-spin")} />
+              <span>{isSyncingClients ? "Syncing..." : "Sync Clients ↔ Customers"}</span>
+            </Button>
             <Button
               variant="outline"
               onClick={() => setIsImportDialogOpen(true)}
@@ -248,10 +291,10 @@ function CustomersDashboard() {
                   Contact Information
                 </TableHead>
                 <TableHead className="text-[10px] font-black uppercase tracking-wider text-slate-400 py-3.5">
-                  Loyalty Points
+                  {isServiceSetup ? "Assigned Staff" : "Loyalty Points"}
                 </TableHead>
                 <TableHead className="text-[10px] font-black uppercase tracking-wider text-slate-400 py-3.5">
-                  Outstanding Debt
+                  {isServiceSetup ? "Linked Project & Status" : "Outstanding Debt"}
                 </TableHead>
                 <TableHead className="text-[10px] font-black uppercase tracking-wider text-slate-400 py-3.5">
                   Total Spent
@@ -286,7 +329,18 @@ function CustomersDashboard() {
                           {(customer.name || "C").charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <div className="font-bold text-xs text-slate-900">{customer.name}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-xs text-slate-900">{customer.name}</span>
+                            {customer.linked_client_id ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[9px] font-bold">
+                                <Link2 className="size-2.5" /> Client Synced
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[9px] font-semibold">
+                                Unlinked
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] text-slate-400 font-mono">
                             ID: {customer.id.toString().padStart(4, "0")}
                           </div>
@@ -306,24 +360,66 @@ function CustomersDashboard() {
                       </div>
                     </TableCell>
                     <TableCell className="py-3.5">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold tabular-nums">
-                        <Coins className="size-3.5 text-amber-600" />
-                        {Number(customer.loyalty_points || 0).toLocaleString()}
-                      </div>
+                      {isServiceSetup ? (
+                        <div className="flex flex-wrap gap-1">
+                          {(customer.assigned_staff || []).length === 0 ? (
+                            <span className="text-xs text-slate-400">Unassigned</span>
+                          ) : (
+                            customer.assigned_staff.map((staffName: string) => (
+                              <span
+                                key={staffName}
+                                className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold"
+                              >
+                                {staffName}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold tabular-nums">
+                          <Coins className="size-3.5 text-amber-600" />
+                          {Number(customer.loyalty_points || 0).toLocaleString()}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="py-3.5">
-                      <div
-                        className={cn(
-                          "font-black text-xs tabular-nums",
-                          Number(customer.outstanding_debt) > 0 ? "text-rose-600" : "text-emerald-600"
-                        )}
-                      >
-                        KES {Number(customer.outstanding_debt || 0).toLocaleString()}
-                      </div>
-                      {Number(customer.credit_limit) > 0 && (
-                        <div className="text-[10px] text-slate-400">
-                          Limit: KES {Number(customer.credit_limit).toLocaleString()}
+                      {isServiceSetup ? (
+                        <div className="space-y-1">
+                          {(customer.assigned_projects || []).length === 0 ? (
+                            <span className="text-xs text-slate-400">No project linked</span>
+                          ) : (
+                            customer.assigned_projects.map((p: any) => (
+                              <div key={p.id} className="flex items-center gap-1.5 flex-wrap">
+                                <Link
+                                  to="/projects/$projectId"
+                                  params={{ projectId: p.slug || String(p.id) }}
+                                  className="text-xs font-bold text-indigo-700 hover:underline"
+                                >
+                                  {p.name}
+                                </Link>
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9px] font-bold uppercase">
+                                  {String(p.status || "").replace("_", " ")}
+                                </span>
+                              </div>
+                            ))
+                          )}
                         </div>
+                      ) : (
+                        <>
+                          <div
+                            className={cn(
+                              "font-black text-xs tabular-nums",
+                              Number(customer.outstanding_debt) > 0 ? "text-rose-600" : "text-emerald-600"
+                            )}
+                          >
+                            KES {Number(customer.outstanding_debt || 0).toLocaleString()}
+                          </div>
+                          {Number(customer.credit_limit) > 0 && (
+                            <div className="text-[10px] text-slate-400">
+                              Limit: KES {Number(customer.credit_limit).toLocaleString()}
+                            </div>
+                          )}
+                        </>
                       )}
                     </TableCell>
                     <TableCell className="py-3.5">

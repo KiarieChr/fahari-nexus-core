@@ -1,5 +1,9 @@
 import { useEffect, useState, useRef } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { CheckSquare, Plus } from "lucide-react";
+import { CreateTenantDialog } from "@/components/company/CreateTenantDialog";
 import {
   Bell,
   Search,
@@ -50,6 +54,7 @@ const modes: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
 ];
 
 export function Topbar() {
+  const navigate = useNavigate();
   const toggleSidebar = useThemeStore((s) => s.toggleSidebar);
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
@@ -60,10 +65,65 @@ export function Topbar() {
   const { data: company } = useCompany();
   const { data: profile } = useUserProfile();
   const { data: settings } = useInventorySettings();
+  const [showCreateTenant, setShowCreateTenant] = useState(false);
+
+  const { data: companiesList = [] } = useQuery({
+    queryKey: ["companies", "all"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/companies/");
+      return Array.isArray(data) ? data : data?.results || [];
+    },
+    enabled: Boolean(profile?.is_superuser),
+  });
   const { canInstall, isOnline, promptInstall } = usePwaInstall();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
-  const policy = getWorkspacePolicy(profile, selectedWorkspace);
+  const policy = getWorkspacePolicy(profile, selectedWorkspace, company);
   const showInventoryAlerts = policy.receivesInventoryAlerts;
+
+  const { data: pendingApprovals } = useQuery({
+    queryKey: ["approvals", "pending"],
+    queryFn: async () => {
+      const { data } = await api.get("/api/v1/approvals/pending/");
+      return data as { count: number; items: any[] };
+    },
+    enabled: Boolean(profile),
+    refetchInterval: 60000,
+  });
+
+  useEffect(() => {
+    const items = pendingApprovals?.items || [];
+    if (items.length === 0) return;
+    const key = "fahari-notified-approvals";
+    let seen: string[] = [];
+    try {
+      seen = JSON.parse(sessionStorage.getItem(key) || "[]");
+    } catch {
+      seen = [];
+    }
+    const currentIds = items.map((i) => `${i.document_type}:${i.id}`);
+    const hasNew = currentIds.some((id) => !seen.includes(id));
+    if (!hasNew) return;
+
+    sessionStorage.setItem(key, JSON.stringify(currentIds));
+    playAlertSound(settings?.alert_sound || "chime");
+    const targetUrl = items.length === 1 ? items[0].redirect_url : "/approvals";
+    toast.info(
+      items.length === 1
+        ? `Approval Needed: ${items[0].document_label} (${items[0].reference})`
+        : `${items.length} documents awaiting your approval`,
+      {
+        description:
+          items.length === 1
+            ? `${items[0].title}${items[0].amount ? ` · KES ${Number(items[0].amount).toLocaleString()}` : ""}`
+            : "Click Review Now to open the Approval Centre.",
+        duration: 9000,
+        action: {
+          label: "Review Now",
+          onClick: () => navigate({ to: targetUrl as any }),
+        },
+      }
+    );
+  }, [pendingApprovals, settings, navigate]);
   const branches = branchesData?.results || (Array.isArray(branchesData) ? branchesData : []);
 
   const userRole = (profile as any)?.role || (profile as any)?.groups?.[0]?.name || "Staff Member";
@@ -130,28 +190,40 @@ export function Topbar() {
               </div>
               <ChevronDown className="size-3 text-slate-400 ml-1 shrink-0" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 p-1.5 rounded-2xl bg-white text-slate-900 shadow-2xl border border-slate-200 font-sans">
+            <DropdownMenuContent align="start" className="w-60 p-1.5 rounded-2xl bg-white text-slate-900 shadow-2xl border border-slate-200 font-sans">
               <div className="px-3 py-2 border-b border-slate-100 mb-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Switch Active Company
                 </span>
               </div>
-              <DropdownMenuItem
-                onClick={() => handleSwitchCompany(1, "Landmark Stores")}
-                className="text-xs font-bold text-slate-800 p-2.5 rounded-xl cursor-pointer flex items-center justify-between focus:bg-slate-100 focus:text-slate-900 hover:bg-slate-100"
-              >
-                <span>Landmark Stores</span>
-                {(company?.id === 1 || !company?.id) && <span className="size-1.5 rounded-full bg-emerald-500" />}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleSwitchCompany(2, "Royal Software Solutions")}
-                className="text-xs font-bold text-slate-800 p-2.5 rounded-xl cursor-pointer flex items-center justify-between focus:bg-slate-100 focus:text-slate-900 hover:bg-slate-100"
-              >
-                <span>Royal Software Solutions</span>
-                {company?.id === 2 && <span className="size-1.5 rounded-full bg-emerald-500" />}
-              </DropdownMenuItem>
+              <div className="max-h-56 overflow-y-auto">
+                {(companiesList as any[]).map((c: any) => (
+                  <DropdownMenuItem
+                    key={c.id}
+                    onClick={() => handleSwitchCompany(c.id, c.name)}
+                    className="text-xs font-bold text-slate-800 p-2.5 rounded-xl cursor-pointer flex items-center justify-between focus:bg-slate-100 focus:text-slate-900 hover:bg-slate-100"
+                  >
+                    <span className="truncate">{c.name}</span>
+                    {company?.id === c.id && <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+              <div className="pt-1 mt-1 border-t border-slate-100">
+                <DropdownMenuItem
+                  onClick={() => setShowCreateTenant(true)}
+                  className="text-xs font-bold text-indigo-600 p-2.5 rounded-xl cursor-pointer flex items-center gap-1.5 focus:bg-indigo-50 focus:text-indigo-700 hover:bg-indigo-50"
+                >
+                  <Plus className="size-3.5" />
+                  <span>New Tenant / Company</span>
+                </DropdownMenuItem>
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
+          <CreateTenantDialog
+            open={showCreateTenant}
+            onClose={() => setShowCreateTenant(false)}
+            onCreated={(created) => handleSwitchCompany(created.id, created.name)}
+          />
         </div>
       )}
 
@@ -253,6 +325,60 @@ export function Topbar() {
           );
         })}
       </div>
+
+      {/* Approval Notifications Bell */}
+      {(pendingApprovals?.count || 0) > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative size-9 rounded-full text-blue-600 hover:bg-blue-50"
+              title="Pending Approvals"
+            >
+              <CheckSquare className="size-4" />
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white">
+                {pendingApprovals?.count}
+              </span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-80 p-0 overflow-hidden rounded-2xl shadow-xl border-slate-200">
+            <div className="p-3.5 bg-blue-700 text-white flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider">Pending Approvals</h4>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20">
+                {pendingApprovals?.count || 0} pending
+              </span>
+            </div>
+            <ScrollArea className="h-[240px]">
+              <div className="divide-y divide-slate-100">
+                {(pendingApprovals?.items || []).map((item: any) => (
+                  <DropdownMenuItem
+                    key={`${item.document_type}-${item.id}`}
+                    onClick={() => navigate({ to: (item.redirect_url || "/approvals") as any })}
+                    className="p-3 flex flex-col items-start gap-0.5 focus:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between w-full text-[10px] font-bold uppercase text-blue-600">
+                      <span>{item.document_label}</span>
+                      <span className="font-mono text-slate-400">{item.reference}</span>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-800 truncate w-full">{item.title}</p>
+                    {Number(item.amount || 0) > 0 && (
+                      <span className="text-[11px] font-bold text-slate-600">
+                        KES {Number(item.amount).toLocaleString()}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            </ScrollArea>
+            <div className="p-2.5 bg-slate-50 border-t border-slate-100 text-center text-[11px] font-bold">
+              <Link to="/approvals" className="text-blue-600 hover:underline">
+                Open Approval Centre →
+              </Link>
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       {/* Alerts Bell Dropdown (Inventory & Admin Roles) */}
       {showInventoryAlerts && (

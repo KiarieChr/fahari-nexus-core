@@ -14,7 +14,7 @@ import { navSections, type NavSection } from "./nav-config";
 import { useThemeStore } from "@/store/theme";
 import { useCompany, useInventorySettings, useUserProfile } from "@/lib/api-hooks";
 import { useReleaseNotesData } from "./ReleaseNotesModal";
-import { WORKSPACES, getWorkspacePolicy, useWorkspaceStore, type WorkspaceId } from "@/lib/workspaces";
+import { WORKSPACES, getWorkspacePolicy, isServiceBusinessCompany, useWorkspaceStore, type WorkspaceId } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
 
 function parseChildSearch(search?: string): Record<string, string> | undefined {
@@ -46,11 +46,11 @@ function isChildActive(
 }
 
 function isSectionActive(section: NavSection, pathname: string, searchStr: string) {
-  if (section.to && pathname === section.to) return true;
+  if (section.to && (pathname === section.to || pathname === `${section.to}/`)) return true;
   if (section.children?.some((c) => isChildActive(c, pathname, searchStr) || (c.to !== "/settings" && pathname.startsWith(c.to)))) {
     return true;
   }
-  if (section.to && section.to !== "/" && pathname.startsWith(section.to)) return true;
+  if (section.to && section.to !== "/" && section.to !== "/my-workspace" && pathname.startsWith(section.to)) return true;
   return false;
 }
 
@@ -82,34 +82,54 @@ export function AppSidebar() {
 
   const activeProfile = profile || user;
   const policy = useMemo(
-    () => getWorkspacePolicy(activeProfile, selectedWorkspace),
-    [activeProfile, selectedWorkspace]
+    () => getWorkspacePolicy(activeProfile, selectedWorkspace, company),
+    [activeProfile, selectedWorkspace, company]
   );
 
   const filteredNav = useMemo(() => {
+    const serviceMode = isServiceBusinessCompany(company);
     return navSections
       .filter((section) => {
+        if (section.id === "overview") {
+          const hasMyOverview =
+            policy.activeIds.includes("my-workspace") &&
+            (!policy.isUnrestricted || selectedWorkspace === "my-workspace");
+          if (hasMyOverview) return false;
+        }
+        if (section.id.startsWith("my-")) {
+          const inMyWorkspace = policy.activeIds.includes("my-workspace");
+          if (!inMyWorkspace && !policy.isUnrestricted) return false;
+          if (policy.isUnrestricted && selectedWorkspace !== "my-workspace") return false;
+          if ((section.id === "my-attendance" || section.id === "my-leave") && !company?.enable_hr_module) return false;
+          if (section.id === "my-projects" && !company?.enable_project_management) return false;
+          if (
+            (section.id === "my-tasks" || section.id === "my-facilitations") &&
+            !company?.enable_teams_dispatch &&
+            !company?.enable_project_management
+          ) {
+            return false;
+          }
+          return true;
+        }
         if (section.id === "pos") return company?.enable_retail_mode || company?.enable_wholesale_mode;
         if (section.id === "inventory") {
-          const hasPhysicalStock = Boolean(
-            company?.enable_retail_mode ||
-              company?.enable_wholesale_mode ||
-              company?.enable_restaurant_mode ||
-              company?.enable_bar_mode
-          );
-          const isServiceOnly = Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation") && !hasPhysicalStock;
-          if (isServiceOnly) return false;
           return true;
         }
         if (section.id === "restaurant-pro") return company?.enable_restaurant_mode;
         if (section.id === "bar-pro") return company?.enable_bar_mode;
         if (section.id === "hr") return company?.enable_hr_module;
         if (section.id === "accommodation") return company?.enable_accommodation_module;
-        if (section.id === "field-service" || section.id === "consultations") {
+        if (section.id === "field-service") {
+          return Boolean(company?.enable_teams_dispatch);
+        }
+        if (section.id === "consultations") {
           return Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation");
         }
         if (section.id === "projects") {
           return Boolean(company?.enable_project_management);
+        }
+        if (section.id === "infrastructure") {
+          return Boolean(company?.enable_smart_infrastructure);
         }
         return true;
       })
@@ -118,7 +138,13 @@ export function AppSidebar() {
         return policy.allowedSections.has(section.id);
       })
       .map((section) => {
+        let nextLabel = section.label;
         let nextChildren = section.children;
+        if (serviceMode) {
+          if (section.id === "sales") nextLabel = "Client Sales & Orders";
+          if (section.id === "inventory") nextLabel = "Equipment & Services";
+          if (section.id === "customers") nextLabel = "Clients & Customers";
+        }
         if (nextChildren && !policy.isUnrestricted) {
           const allow = policy.childAllowlist[section.id];
           if (allow && allow !== "*") {
@@ -133,15 +159,52 @@ export function AppSidebar() {
             });
           }
         }
-        if (section.id === "inventory" && !company?.enable_restaurant_mode && !company?.enable_bar_mode) {
-          nextChildren = nextChildren?.filter((child) => child.id !== "recipes");
+        if (section.id === "sales") {
+          if (!activeProfile?.is_superuser) {
+            nextChildren = nextChildren?.filter((child) => child.to !== "/sales/settings");
+          }
+          if (serviceMode) {
+            // Hide retail POS receipt ledger in pure service mode while keeping leads, quotations, LPOs, invoices, services, M-Pesa & summaries
+            nextChildren = nextChildren?.filter((child) => child.to !== "/sales");
+          }
+        }
+        if (section.id === "settings") {
+          if (!activeProfile?.is_superuser) {
+            nextChildren = nextChildren?.filter(
+              (child) => child.to === "/settings" && (child.search === "?tab=account" || !child.search)
+            );
+          }
+        }
+        if (section.id === "inventory") {
+          if (!activeProfile?.is_superuser) {
+            nextChildren = nextChildren?.filter((child) => child.to !== "/inventory/settings");
+          }
+          const hasPhysicalStock = Boolean(
+            company?.enable_retail_mode ||
+              company?.enable_wholesale_mode ||
+              company?.enable_restaurant_mode ||
+              company?.enable_bar_mode
+          );
+          const isServiceOnly =
+            Boolean(company?.enable_consultation_mode || company?.business_profile === "consultation") &&
+            !hasPhysicalStock;
+          if (isServiceOnly || serviceMode) {
+            nextChildren = nextChildren?.filter(
+              (child) =>
+                !["/inventory/batches", "/inventory/transfers", "/inventory/recipes"].includes(child.to)
+            );
+          } else if (!company?.enable_restaurant_mode && !company?.enable_bar_mode) {
+            nextChildren = nextChildren?.filter((child) => child.id !== "recipes");
+          }
         }
         if (section.id === "purchases" && (settings?.enable_simple_stockin ?? true)) {
           nextChildren = nextChildren?.filter(
             (child) => !["rfq", "grn", "inspection"].includes(child.id || "")
           );
         }
-        return nextChildren === section.children ? section : { ...section, children: nextChildren };
+        return nextChildren === section.children && nextLabel === section.label
+          ? section
+          : { ...section, label: nextLabel, children: nextChildren };
       })
       .filter((section) => {
         if (!searchQuery.trim()) return true;

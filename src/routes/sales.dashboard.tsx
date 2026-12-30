@@ -33,6 +33,13 @@ import {
   Legend,
 } from "recharts";
 import { useDashboardStats, useSales, useCompany } from "@/lib/api-hooks";
+import {
+  useSalesLeads,
+  useSalesQuotations,
+  useCustomerPOs,
+  useCustomerInvoices,
+} from "@/lib/api-sales-docs";
+import { PipelineReportModal } from "@/components/reports/PipelineReportModal";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/sales/dashboard")({
@@ -49,9 +56,69 @@ const MODERN_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#0284c7", "#8b5cf6", "#
 
 export function SalesDashboardPage() {
   const [timeRange, setTimeRange] = useState<"today" | "week" | "month">("month");
+  const [showPipelineReport, setShowPipelineReport] = useState(false);
   const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useDashboardStats();
   const { data: salesData, isLoading: salesLoading, refetch: refetchSales } = useSales();
   const { data: company } = useCompany();
+
+  const isB2BOnly = Boolean(
+    company &&
+      !company.enable_retail_mode &&
+      !company.enable_wholesale_mode &&
+      !company.enable_restaurant_mode &&
+      !company.enable_bar_mode
+  );
+
+  const { data: leadsData = [] } = useSalesLeads();
+  const { data: quotesData = [] } = useSalesQuotations();
+  const { data: posData = [] } = useCustomerPOs();
+  const { data: invoicesData = [] } = useCustomerInvoices();
+
+  const b2bStats = useMemo(() => {
+    const leads: any[] = Array.isArray(leadsData) ? leadsData : [];
+    const quotes: any[] = Array.isArray(quotesData) ? quotesData : [];
+    const lpos: any[] = Array.isArray(posData) ? posData : [];
+    const invs: any[] = (Array.isArray(invoicesData) ? invoicesData : []).filter(
+      (i: any) => i.status !== "Void"
+    );
+
+    const activeLeads = leads.filter((l) => !["won", "lost"].includes(l.stage));
+    const leadsValue = activeLeads.reduce((s, l) => s + Number(l.estimated_value || 0), 0);
+    const quotedValue = quotes.reduce((s, q) => s + Number(q.total || 0), 0);
+    const lpoValue = lpos.reduce((s, p) => s + Number(p.total || 0), 0);
+    const totalInvoiced = invs.reduce((s, i) => s + Number(i.total || 0), 0);
+    const totalCollected = invs.reduce((s, i) => s + Number(i.amount_paid || 0), 0);
+    const totalOutstanding = Math.max(0, totalInvoiced - totalCollected);
+
+    const funnelData = [
+      { stage: "Leads", count: leads.length, value: leadsValue },
+      { stage: "Quotations", count: quotes.length, value: quotedValue },
+      { stage: "Cust. LPOs", count: lpos.length, value: lpoValue },
+      { stage: "Invoices", count: invs.length, value: totalInvoiced },
+    ];
+
+    const statusMap = new Map<string, number>();
+    invs.forEach((i) => {
+      statusMap.set(i.status || "Draft", (statusMap.get(i.status || "Draft") || 0) + Number(i.total || 0));
+    });
+    const statusData = Array.from(statusMap.entries()).map(([name, value]) => ({ name, value }));
+
+    return {
+      leadsCount: activeLeads.length,
+      leadsValue,
+      quotesCount: quotes.length,
+      quotedValue,
+      lposCount: lpos.length,
+      lpoValue,
+      invsCount: invs.length,
+      totalInvoiced,
+      totalCollected,
+      totalOutstanding,
+      funnelData,
+      statusData,
+      recentInvoices: invs.slice(0, 6),
+    };
+  }, [leadsData, quotesData, posData, invoicesData]);
 
   const allSales = useMemo(() => {
     if (!salesData) return [];
@@ -287,6 +354,119 @@ export function SalesDashboardPage() {
         </div>
 
         {/* 6 Compact KPI Cards */}
+        {isB2BOnly ? (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+              {[
+                { label: "Active Leads", val: String(b2bStats.leadsCount), sub: `KES ${b2bStats.leadsValue.toLocaleString()}`, tone: "text-sky-700 bg-sky-50 border-sky-200" },
+                { label: "Quoted Pipeline", val: `KES ${b2bStats.quotedValue.toLocaleString()}`, sub: `${b2bStats.quotesCount} Quotes`, tone: "text-purple-700 bg-purple-50 border-purple-200" },
+                { label: "Customer LPOs", val: `KES ${b2bStats.lpoValue.toLocaleString()}`, sub: `${b2bStats.lposCount} Orders`, tone: "text-amber-700 bg-amber-50 border-amber-200" },
+                { label: "Total Invoiced", val: `KES ${b2bStats.totalInvoiced.toLocaleString()}`, sub: `${b2bStats.invsCount} Invoices`, tone: "text-indigo-700 bg-indigo-50 border-indigo-200" },
+                { label: "Collected Cash", val: `KES ${b2bStats.totalCollected.toLocaleString()}`, sub: "Payments Settled", tone: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+                { label: "Outstanding A/R", val: `KES ${b2bStats.totalOutstanding.toLocaleString()}`, sub: "Balance Due", tone: "text-rose-700 bg-rose-50 border-rose-200" },
+              ].map((card) => (
+                <div key={card.label} className={cn("rounded-2xl border p-3.5 shadow-2xs bg-white")}>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">{card.label}</div>
+                  <div className="text-lg font-black text-slate-900 mt-1 tabular-nums">{card.val}</div>
+                  <div className={cn("inline-block mt-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold border", card.tone)}>{card.sub}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">B2B Sales Pipeline Funnel (KES)</h3>
+                    <p className="text-xs text-slate-500">Leads → Quotations → Customer LPOs → Invoices</p>
+                  </div>
+                  <button
+                    onClick={() => setShowPipelineReport(true)}
+                    className="px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    A/R Aging PDF
+                  </button>
+                </div>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={b2bStats.funnelData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="stage" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(v: any) => `KES ${Number(v || 0).toLocaleString()}`} />
+                      <Bar dataKey="value" fill="#4f46e5" radius={[8, 8, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+                <h3 className="text-sm font-black text-slate-900 mb-1">Invoice Status Mix</h3>
+                <p className="text-xs text-slate-500 mb-3">Revenue split by billing status</p>
+                <div className="h-56">
+                  {b2bStats.statusData.length === 0 ? (
+                    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                      No invoices recorded yet.
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={b2bStats.statusData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={75} paddingAngle={3}>
+                          {b2bStats.statusData.map((_, idx) => (
+                            <Cell key={idx} fill={MODERN_COLORS[idx % MODERN_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(v: any) => `KES ${Number(v || 0).toLocaleString()}`} />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-black text-slate-900">Recent Customer Invoices</h3>
+                <Link to="/sales/invoices" className="text-xs font-bold text-indigo-600 hover:underline">
+                  View All Invoices →
+                </Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[10px] font-black uppercase text-slate-400">
+                      <th className="py-2.5 px-3">Invoice #</th>
+                      <th className="py-2.5 px-3">Client</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Total (KES)</th>
+                      <th className="py-2.5 px-3 text-right">Paid (KES)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {b2bStats.recentInvoices.map((inv: any) => (
+                      <tr key={inv.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-bold text-slate-900">{inv.invoice_number}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{inv.client_name || "Valued Client"}</td>
+                        <td className="py-2.5 px-3 font-semibold">{inv.status}</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold">{Number(inv.total || 0).toLocaleString()}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">{Number(inv.amount_paid || 0).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <PipelineReportModal
+              open={showPipelineReport}
+              onClose={() => setShowPipelineReport(false)}
+              reportType="invoice_collections_aging"
+              title="Invoicing, Collections & A/R Aging Report"
+            />
+          </>
+        ) : (
+        <>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;
@@ -702,6 +882,8 @@ export function SalesDashboardPage() {
             )}
           </div>
         </div>
+      </>
+      )}
       </div>
     </div>
   );

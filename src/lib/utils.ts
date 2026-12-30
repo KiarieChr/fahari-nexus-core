@@ -39,7 +39,10 @@ export function exportToCSV(data: any[], filename: string) {
 }
 
 export const playAlertSound = (type: string) => {
-  if (!type || type === 'off') return;
+  if (!type || type === 'off' || type === 'mute') return;
+  if (typeof navigator !== 'undefined' && (navigator as any).userActivation && !(navigator as any).userActivation.hasBeenActive) {
+    return;
+  }
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
     const osc = ctx.createOscillator();

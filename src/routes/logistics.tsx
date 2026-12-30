@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -14,6 +14,10 @@ import {
   X,
   Loader2,
   Car,
+  FileText,
+  PenTool,
+  RotateCcw,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -23,11 +27,112 @@ export const Route = createFileRoute("/logistics")({
   component: LogisticsPage,
 });
 
+function SignatureCanvas({
+  label,
+  onChange,
+}: {
+  label: string;
+  onChange: (dataUrl: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+
+  const getPos = (e: React.MouseEvent | React.TouchEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const start = (e: React.MouseEvent | React.TouchEvent) => {
+    drawingRef.current = true;
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const move = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!drawingRef.current) return;
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getPos(e);
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const end = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    if (canvasRef.current) {
+      onChange(canvasRef.current.toDataURL("image/png"));
+    }
+  };
+
+  const clear = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (canvas && ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    onChange("");
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <label className="text-[10px] font-bold uppercase text-slate-500">{label}</label>
+        <button
+          type="button"
+          onClick={clear}
+          className="text-[10px] font-bold text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+        >
+          <RotateCcw className="size-3" /> Clear
+        </button>
+      </div>
+      <canvas
+        ref={canvasRef}
+        width={380}
+        height={120}
+        onMouseDown={start}
+        onMouseMove={move}
+        onMouseUp={end}
+        onMouseLeave={end}
+        onTouchStart={start}
+        onTouchMove={move}
+        onTouchEnd={end}
+        className="w-full h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 cursor-crosshair touch-none"
+      />
+    </div>
+  );
+}
+
 function LogisticsPage() {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<"manifests" | "purchases" | "fleet">("manifests");
   const [isManifestOpen, setIsManifestOpen] = useState(false);
   const [isVehicleOpen, setIsVehicleOpen] = useState(false);
+  const [signManifest, setSignManifest] = useState<any | null>(null);
+  const [signForm, setSignForm] = useState({
+    recipient_name: "",
+    recipient_phone: "",
+    sender_signature: "",
+    recipient_signature: "",
+    mark_delivered: true,
+  });
+  const [dnPdfModalOpen, setDnPdfModalOpen] = useState(false);
+  const [dnLoadingId, setDnLoadingId] = useState<number | null>(null);
+  const [dnPdfUrl, setDnPdfUrl] = useState<string | null>(null);
+  const [dnPdfTitle, setDnPdfTitle] = useState("");
 
   const { data: manifests = [], isLoading: loadingManifests } = useQuery({
     queryKey: ["logistics-manifests"],
@@ -257,7 +362,11 @@ function LogisticsPage() {
                       <tr key={m.id} className="hover:bg-slate-50/70">
                         <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-indigo-600">{m.tracking_number}</td>
                         <td className="py-3.5 px-4">
-                          {m.purchase_number ? (
+                          {m.invoice_number ? (
+                            <span className="font-bold text-slate-900">Inv: {m.invoice_number}</span>
+                          ) : m.sale_number ? (
+                            <span className="font-bold text-slate-900">Sale: {m.sale_number}</span>
+                          ) : m.purchase_number ? (
                             <span className="font-bold text-slate-900">PO: {m.purchase_number}</span>
                           ) : m.transfer_number ? (
                             <span className="font-bold text-slate-900">Transfer: {m.transfer_number}</span>
@@ -287,6 +396,55 @@ function LogisticsPage() {
                         </td>
                         <td className="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={dnLoadingId === m.id}
+                              onClick={async () => {
+                                setDnLoadingId(m.id);
+                                setDnPdfTitle(`Delivery Note ${m.delivery_note_number || m.tracking_number}`);
+                                setDnPdfUrl((prev) => {
+                                  if (prev) URL.revokeObjectURL(prev);
+                                  return null;
+                                });
+                                setDnPdfModalOpen(true);
+                                try {
+                                  const resp = await api.get(
+                                    `/api/v1/logistics/manifests/${m.id}/delivery-note-pdf/`,
+                                    { responseType: "blob" }
+                                  );
+                                  setDnPdfUrl(URL.createObjectURL(new Blob([resp.data], { type: "application/pdf" })));
+                                } catch {
+                                  toast.error("Could not load Delivery Note PDF.");
+                                  setDnPdfModalOpen(false);
+                                } finally {
+                                  setDnLoadingId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            >
+                              {dnLoadingId === m.id ? (
+                                <Loader2 className="size-3 animate-spin text-indigo-600" />
+                              ) : (
+                                <FileText className="size-3" />
+                              )}
+                              <span>{dnLoadingId === m.id ? "Loading..." : "Delivery Note"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSignManifest(m);
+                                setSignForm({
+                                  recipient_name: m.recipient_name || "",
+                                  recipient_phone: m.recipient_phone || "",
+                                  sender_signature: m.sender_signature || "",
+                                  recipient_signature: m.recipient_signature || "",
+                                  mark_delivered: true,
+                                });
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold hover:bg-sky-100 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <PenTool className="size-3" /> {m.signed_at ? "Re-Sign" : "Sign"}
+                            </button>
                             {m.status === "scheduled" && (
                               <button
                                 type="button"
@@ -465,6 +623,154 @@ function LogisticsPage() {
                 <button type="submit" disabled={createVehicle.isPending} className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">Save Vehicle</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Signature Capture Modal for Delivery Note */}
+      {signManifest && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  Sign Delivery Note — {signManifest.delivery_note_number || signManifest.tracking_number}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {signManifest.origin} → {signManifest.destination}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSignManifest(null)} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
+                <X className="size-4 text-slate-500" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await api.post(`/api/v1/logistics/manifests/${signManifest.id}/sign/`, signForm);
+                  qc.invalidateQueries({ queryKey: ["logistics-manifests"] });
+                  toast.success("Delivery Note signed & saved.");
+                  const id = signManifest.id;
+                  const title = `Delivery Note ${signManifest.delivery_note_number || signManifest.tracking_number}`;
+                  setSignManifest(null);
+                  setDnPdfTitle(title);
+                  setDnPdfUrl((prev) => {
+                    if (prev) URL.revokeObjectURL(prev);
+                    return null;
+                  });
+                  setDnPdfModalOpen(true);
+                  const resp = await api.get(`/api/v1/logistics/manifests/${id}/delivery-note-pdf/`, {
+                    responseType: "blob",
+                  });
+                  setDnPdfUrl(URL.createObjectURL(new Blob([resp.data], { type: "application/pdf" })));
+                } catch {
+                  toast.error("Failed to save signatures.");
+                }
+              }}
+              className="space-y-4 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Recipient Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={signForm.recipient_name}
+                    onChange={(e) => setSignForm({ ...signForm, recipient_name: e.target.value })}
+                    placeholder="Person receiving goods"
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Recipient Phone</label>
+                  <input
+                    type="text"
+                    value={signForm.recipient_phone}
+                    onChange={(e) => setSignForm({ ...signForm, recipient_phone: e.target.value })}
+                    placeholder="07..."
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SignatureCanvas
+                  label="Dispatched By (Sender Signature)"
+                  onChange={(sig) => setSignForm((prev) => ({ ...prev, sender_signature: sig }))}
+                />
+                <SignatureCanvas
+                  label="Received By (Recipient Signature)"
+                  onChange={(sig) => setSignForm((prev) => ({ ...prev, recipient_signature: sig }))}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={signForm.mark_delivered}
+                  onChange={(e) => setSignForm({ ...signForm, mark_delivered: e.target.checked })}
+                />
+                Mark consignment as Delivered upon signing
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setSignManifest(null)}
+                  className="h-9 px-4 rounded-xl border border-slate-200 font-bold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                >
+                  Save Signatures &amp; View Delivery Note
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delivery Note PDF Preview Modal */}
+      {dnPdfModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-4xl w-full h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <h3 className="text-sm font-black text-slate-900">{dnPdfTitle}</h3>
+              <div className="flex items-center gap-2">
+                {dnPdfUrl && (
+                  <a
+                    href={dnPdfUrl}
+                    download={`${dnPdfTitle.replace(/\s+/g, "_")}.pdf`}
+                    className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Download className="size-3.5" /> Download PDF
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dnPdfUrl) URL.revokeObjectURL(dnPdfUrl);
+                    setDnPdfUrl(null);
+                    setDnPdfModalOpen(false);
+                  }}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="size-4 text-slate-500" />
+                </button>
+              </div>
+            </div>
+            {dnPdfUrl ? (
+              <iframe src={dnPdfUrl} className="w-full flex-1 border-0" title={dnPdfTitle} />
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-slate-500 text-xs">
+                <Loader2 className="size-8 animate-spin text-indigo-600" />
+                <span className="font-bold">Generating Branded Delivery Note...</span>
+              </div>
+            )}
           </div>
         </div>
       )}

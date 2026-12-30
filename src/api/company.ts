@@ -16,6 +16,13 @@ export interface Company {
   enable_wholesale_mode: boolean;
   enable_hr_module: boolean;
   enable_accommodation_module: boolean;
+  enable_consultation_mode?: boolean;
+  enable_project_management?: boolean;
+  enable_smart_infrastructure?: boolean;
+  enable_teams_dispatch?: boolean;
+  enable_complex_procurement?: boolean;
+  require_work_plan_before_facilitation?: boolean;
+  business_profile?: "retail_wholesale" | "hospitality" | "consultation" | "mixed" | string;
   is_active: boolean;
 }
 

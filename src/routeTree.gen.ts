@@ -15,20 +15,23 @@ import { Route as SalesRouteImport } from './routes/sales'
 import { Route as RestaurantRouteImport } from './routes/restaurant'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RegisterRouteImport } from './routes/register'
-import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as PosRouteImport } from './routes/pos'
 import { Route as LogisticsRouteImport } from './routes/logistics'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as InfrastructureRouteImport } from './routes/infrastructure'
 import { Route as FinancialsRouteImport } from './routes/financials'
-import { Route as FieldServiceRouteImport } from './routes/field-service'
+import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as ConsultationsRouteImport } from './routes/consultations'
 import { Route as CompanyRouteImport } from './routes/company'
 import { Route as ChangelogRouteImport } from './routes/changelog'
+import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SalesIndexRouteImport } from './routes/sales.index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
+import { Route as MyWorkspaceIndexRouteImport } from './routes/my-workspace.index'
 import { Route as FinancialsIndexRouteImport } from './routes/financials.index'
+import { Route as FieldServiceIndexRouteImport } from './routes/field-service.index'
 import { Route as SettingsUsersRouteImport } from './routes/settings_.users'
 import { Route as SettingsRolesRouteImport } from './routes/settings_.roles'
 import { Route as SettingsAuditRouteImport } from './routes/settings_.audit'
@@ -45,10 +48,24 @@ import { Route as QuoteTokenRouteImport } from './routes/quote.$token'
 import { Route as PurchasesVouchersRouteImport } from './routes/purchases/vouchers'
 import { Route as PurchasesSuppliersRouteImport } from './routes/purchases/suppliers'
 import { Route as PurchasesStockInRouteImport } from './routes/purchases/stock-in'
+import { Route as PurchasesCasualsRouteImport } from './routes/purchases/casuals'
+import { Route as ProjectsTimeTrackingRouteImport } from './routes/projects.time-tracking'
+import { Route as ProjectsReportsRouteImport } from './routes/projects.reports'
+import { Route as ProjectsListRouteImport } from './routes/projects.list'
+import { Route as ProjectsKanbanRouteImport } from './routes/projects.kanban'
+import { Route as ProjectsCalendarRouteImport } from './routes/projects.calendar'
+import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as ProcurementRfqRouteImport } from './routes/procurement/rfq'
 import { Route as ProcurementPurchasesRouteImport } from './routes/procurement/purchases'
 import { Route as ProcurementInspectionsRouteImport } from './routes/procurement/inspections'
 import { Route as ProcurementGrnsRouteImport } from './routes/procurement/grns'
+import { Route as MyWorkspaceTasksRouteImport } from './routes/my-workspace.tasks'
+import { Route as MyWorkspaceReportsRouteImport } from './routes/my-workspace.reports'
+import { Route as MyWorkspaceProjectsRouteImport } from './routes/my-workspace.projects'
+import { Route as MyWorkspaceLeaveRouteImport } from './routes/my-workspace.leave'
+import { Route as MyWorkspaceFacilitationsRouteImport } from './routes/my-workspace.facilitations'
+import { Route as MyWorkspaceDocumentsRouteImport } from './routes/my-workspace.documents'
+import { Route as MyWorkspaceAttendanceRouteImport } from './routes/my-workspace.attendance'
 import { Route as InventoryTransfersRouteImport } from './routes/inventory/transfers'
 import { Route as InventorySettingsRouteImport } from './routes/inventory/settings'
 import { Route as InventoryRecipesRouteImport } from './routes/inventory/recipes'
@@ -68,9 +85,15 @@ import { Route as FinancialsExpensesRouteImport } from './routes/financials.expe
 import { Route as FinancialsCashFlowRouteImport } from './routes/financials.cash-flow'
 import { Route as FinancialsBalanceSheetRouteImport } from './routes/financials.balance-sheet'
 import { Route as FinancialsAccountsRouteImport } from './routes/financials.accounts'
+import { Route as FieldServiceWorkPlansRouteImport } from './routes/field-service/work-plans'
+import { Route as FieldServiceTeamsRouteImport } from './routes/field-service.teams'
+import { Route as FieldServiceFacilitationsRouteImport } from './routes/field-service.facilitations'
+import { Route as FieldServiceDispatchRouteImport } from './routes/field-service.dispatch'
+import { Route as FieldServiceContractsRouteImport } from './routes/field-service.contracts'
 import { Route as AccommodationRoomsRouteImport } from './routes/accommodation/rooms'
 import { Route as AccommodationFloorPlanRouteImport } from './routes/accommodation/floor-plan'
 import { Route as AccommodationBookingsRouteImport } from './routes/accommodation/bookings'
+import { Route as ProjectsProjectIdUpdatesRouteImport } from './routes/projects.$projectId_.updates'
 
 const VerifyLinkRoute = VerifyLinkRouteImport.update({
   id: '/verify-link',
@@ -102,11 +125,6 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProjectsRoute = ProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PosRoute = PosRouteImport.update({
   id: '/pos',
   path: '/pos',
@@ -132,9 +150,9 @@ const FinancialsRoute = FinancialsRouteImport.update({
   path: '/financials',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FieldServiceRoute = FieldServiceRouteImport.update({
-  id: '/field-service',
-  path: '/field-service',
+const DocumentsRoute = DocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -157,6 +175,11 @@ const ChangelogRoute = ChangelogRouteImport.update({
   path: '/changelog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApprovalsRoute = ApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -167,10 +190,25 @@ const SalesIndexRoute = SalesIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SalesRoute,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceIndexRoute = MyWorkspaceIndexRouteImport.update({
+  id: '/my-workspace/',
+  path: '/my-workspace/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinancialsIndexRoute = FinancialsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => FinancialsRoute,
+} as any)
+const FieldServiceIndexRoute = FieldServiceIndexRouteImport.update({
+  id: '/field-service/',
+  path: '/field-service/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsUsersRoute = SettingsUsersRouteImport.update({
   id: '/settings_/users',
@@ -252,6 +290,41 @@ const PurchasesStockInRoute = PurchasesStockInRouteImport.update({
   path: '/purchases/stock-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PurchasesCasualsRoute = PurchasesCasualsRouteImport.update({
+  id: '/purchases/casuals',
+  path: '/purchases/casuals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsTimeTrackingRoute = ProjectsTimeTrackingRouteImport.update({
+  id: '/projects/time-tracking',
+  path: '/projects/time-tracking',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsReportsRoute = ProjectsReportsRouteImport.update({
+  id: '/projects/reports',
+  path: '/projects/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsListRoute = ProjectsListRouteImport.update({
+  id: '/projects/list',
+  path: '/projects/list',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsKanbanRoute = ProjectsKanbanRouteImport.update({
+  id: '/projects/kanban',
+  path: '/projects/kanban',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsCalendarRoute = ProjectsCalendarRouteImport.update({
+  id: '/projects/calendar',
+  path: '/projects/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
+  id: '/projects/$projectId',
+  path: '/projects/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProcurementRfqRoute = ProcurementRfqRouteImport.update({
   id: '/procurement/rfq',
   path: '/procurement/rfq',
@@ -270,6 +343,42 @@ const ProcurementInspectionsRoute = ProcurementInspectionsRouteImport.update({
 const ProcurementGrnsRoute = ProcurementGrnsRouteImport.update({
   id: '/procurement/grns',
   path: '/procurement/grns',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceTasksRoute = MyWorkspaceTasksRouteImport.update({
+  id: '/my-workspace/tasks',
+  path: '/my-workspace/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceReportsRoute = MyWorkspaceReportsRouteImport.update({
+  id: '/my-workspace/reports',
+  path: '/my-workspace/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceProjectsRoute = MyWorkspaceProjectsRouteImport.update({
+  id: '/my-workspace/projects',
+  path: '/my-workspace/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceLeaveRoute = MyWorkspaceLeaveRouteImport.update({
+  id: '/my-workspace/leave',
+  path: '/my-workspace/leave',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceFacilitationsRoute =
+  MyWorkspaceFacilitationsRouteImport.update({
+    id: '/my-workspace/facilitations',
+    path: '/my-workspace/facilitations',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const MyWorkspaceDocumentsRoute = MyWorkspaceDocumentsRouteImport.update({
+  id: '/my-workspace/documents',
+  path: '/my-workspace/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyWorkspaceAttendanceRoute = MyWorkspaceAttendanceRouteImport.update({
+  id: '/my-workspace/attendance',
+  path: '/my-workspace/attendance',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryTransfersRoute = InventoryTransfersRouteImport.update({
@@ -367,6 +476,32 @@ const FinancialsAccountsRoute = FinancialsAccountsRouteImport.update({
   path: '/accounts',
   getParentRoute: () => FinancialsRoute,
 } as any)
+const FieldServiceWorkPlansRoute = FieldServiceWorkPlansRouteImport.update({
+  id: '/field-service/work-plans',
+  path: '/field-service/work-plans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FieldServiceTeamsRoute = FieldServiceTeamsRouteImport.update({
+  id: '/field-service/teams',
+  path: '/field-service/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FieldServiceFacilitationsRoute =
+  FieldServiceFacilitationsRouteImport.update({
+    id: '/field-service/facilitations',
+    path: '/field-service/facilitations',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FieldServiceDispatchRoute = FieldServiceDispatchRouteImport.update({
+  id: '/field-service/dispatch',
+  path: '/field-service/dispatch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FieldServiceContractsRoute = FieldServiceContractsRouteImport.update({
+  id: '/field-service/contracts',
+  path: '/field-service/contracts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccommodationRoomsRoute = AccommodationRoomsRouteImport.update({
   id: '/accommodation/rooms',
   path: '/accommodation/rooms',
@@ -382,20 +517,26 @@ const AccommodationBookingsRoute = AccommodationBookingsRouteImport.update({
   path: '/accommodation/bookings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsProjectIdUpdatesRoute =
+  ProjectsProjectIdUpdatesRouteImport.update({
+    id: '/projects/$projectId_/updates',
+    path: '/projects/$projectId/updates',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/approvals': typeof ApprovalsRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
   '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
-  '/field-service': typeof FieldServiceRoute
+  '/documents': typeof DocumentsRoute
   '/financials': typeof FinancialsRouteWithChildren
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
-  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -405,6 +546,11 @@ export interface FileRoutesByFullPath {
   '/accommodation/bookings': typeof AccommodationBookingsRoute
   '/accommodation/floor-plan': typeof AccommodationFloorPlanRoute
   '/accommodation/rooms': typeof AccommodationRoomsRoute
+  '/field-service/contracts': typeof FieldServiceContractsRoute
+  '/field-service/dispatch': typeof FieldServiceDispatchRoute
+  '/field-service/facilitations': typeof FieldServiceFacilitationsRoute
+  '/field-service/teams': typeof FieldServiceTeamsRoute
+  '/field-service/work-plans': typeof FieldServiceWorkPlansRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
   '/financials/cash-flow': typeof FinancialsCashFlowRoute
@@ -424,10 +570,24 @@ export interface FileRoutesByFullPath {
   '/inventory/recipes': typeof InventoryRecipesRoute
   '/inventory/settings': typeof InventorySettingsRoute
   '/inventory/transfers': typeof InventoryTransfersRoute
+  '/my-workspace/attendance': typeof MyWorkspaceAttendanceRoute
+  '/my-workspace/documents': typeof MyWorkspaceDocumentsRoute
+  '/my-workspace/facilitations': typeof MyWorkspaceFacilitationsRoute
+  '/my-workspace/leave': typeof MyWorkspaceLeaveRoute
+  '/my-workspace/projects': typeof MyWorkspaceProjectsRoute
+  '/my-workspace/reports': typeof MyWorkspaceReportsRoute
+  '/my-workspace/tasks': typeof MyWorkspaceTasksRoute
   '/procurement/grns': typeof ProcurementGrnsRoute
   '/procurement/inspections': typeof ProcurementInspectionsRoute
   '/procurement/purchases': typeof ProcurementPurchasesRoute
   '/procurement/rfq': typeof ProcurementRfqRoute
+  '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/calendar': typeof ProjectsCalendarRoute
+  '/projects/kanban': typeof ProjectsKanbanRoute
+  '/projects/list': typeof ProjectsListRoute
+  '/projects/reports': typeof ProjectsReportsRoute
+  '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
+  '/purchases/casuals': typeof PurchasesCasualsRoute
   '/purchases/stock-in': typeof PurchasesStockInRoute
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
@@ -444,21 +604,25 @@ export interface FileRoutesByFullPath {
   '/settings/audit': typeof SettingsAuditRoute
   '/settings/roles': typeof SettingsRolesRoute
   '/settings/users': typeof SettingsUsersRoute
+  '/field-service/': typeof FieldServiceIndexRoute
   '/financials/': typeof FinancialsIndexRoute
+  '/my-workspace/': typeof MyWorkspaceIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/sales/': typeof SalesIndexRoute
+  '/projects/$projectId/updates': typeof ProjectsProjectIdUpdatesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/approvals': typeof ApprovalsRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
   '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
-  '/field-service': typeof FieldServiceRoute
+  '/documents': typeof DocumentsRoute
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
-  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -467,6 +631,11 @@ export interface FileRoutesByTo {
   '/accommodation/bookings': typeof AccommodationBookingsRoute
   '/accommodation/floor-plan': typeof AccommodationFloorPlanRoute
   '/accommodation/rooms': typeof AccommodationRoomsRoute
+  '/field-service/contracts': typeof FieldServiceContractsRoute
+  '/field-service/dispatch': typeof FieldServiceDispatchRoute
+  '/field-service/facilitations': typeof FieldServiceFacilitationsRoute
+  '/field-service/teams': typeof FieldServiceTeamsRoute
+  '/field-service/work-plans': typeof FieldServiceWorkPlansRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
   '/financials/cash-flow': typeof FinancialsCashFlowRoute
@@ -486,10 +655,24 @@ export interface FileRoutesByTo {
   '/inventory/recipes': typeof InventoryRecipesRoute
   '/inventory/settings': typeof InventorySettingsRoute
   '/inventory/transfers': typeof InventoryTransfersRoute
+  '/my-workspace/attendance': typeof MyWorkspaceAttendanceRoute
+  '/my-workspace/documents': typeof MyWorkspaceDocumentsRoute
+  '/my-workspace/facilitations': typeof MyWorkspaceFacilitationsRoute
+  '/my-workspace/leave': typeof MyWorkspaceLeaveRoute
+  '/my-workspace/projects': typeof MyWorkspaceProjectsRoute
+  '/my-workspace/reports': typeof MyWorkspaceReportsRoute
+  '/my-workspace/tasks': typeof MyWorkspaceTasksRoute
   '/procurement/grns': typeof ProcurementGrnsRoute
   '/procurement/inspections': typeof ProcurementInspectionsRoute
   '/procurement/purchases': typeof ProcurementPurchasesRoute
   '/procurement/rfq': typeof ProcurementRfqRoute
+  '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/calendar': typeof ProjectsCalendarRoute
+  '/projects/kanban': typeof ProjectsKanbanRoute
+  '/projects/list': typeof ProjectsListRoute
+  '/projects/reports': typeof ProjectsReportsRoute
+  '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
+  '/purchases/casuals': typeof PurchasesCasualsRoute
   '/purchases/stock-in': typeof PurchasesStockInRoute
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
@@ -506,23 +689,27 @@ export interface FileRoutesByTo {
   '/settings/audit': typeof SettingsAuditRoute
   '/settings/roles': typeof SettingsRolesRoute
   '/settings/users': typeof SettingsUsersRoute
+  '/field-service': typeof FieldServiceIndexRoute
   '/financials': typeof FinancialsIndexRoute
+  '/my-workspace': typeof MyWorkspaceIndexRoute
+  '/projects': typeof ProjectsIndexRoute
   '/sales': typeof SalesIndexRoute
+  '/projects/$projectId/updates': typeof ProjectsProjectIdUpdatesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/approvals': typeof ApprovalsRoute
   '/changelog': typeof ChangelogRoute
   '/company': typeof CompanyRoute
   '/consultations': typeof ConsultationsRoute
   '/customers': typeof CustomersRoute
-  '/field-service': typeof FieldServiceRoute
+  '/documents': typeof DocumentsRoute
   '/financials': typeof FinancialsRouteWithChildren
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/logistics': typeof LogisticsRoute
   '/pos': typeof PosRoute
-  '/projects': typeof ProjectsRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/restaurant': typeof RestaurantRoute
@@ -532,6 +719,11 @@ export interface FileRoutesById {
   '/accommodation/bookings': typeof AccommodationBookingsRoute
   '/accommodation/floor-plan': typeof AccommodationFloorPlanRoute
   '/accommodation/rooms': typeof AccommodationRoomsRoute
+  '/field-service/contracts': typeof FieldServiceContractsRoute
+  '/field-service/dispatch': typeof FieldServiceDispatchRoute
+  '/field-service/facilitations': typeof FieldServiceFacilitationsRoute
+  '/field-service/teams': typeof FieldServiceTeamsRoute
+  '/field-service/work-plans': typeof FieldServiceWorkPlansRoute
   '/financials/accounts': typeof FinancialsAccountsRoute
   '/financials/balance-sheet': typeof FinancialsBalanceSheetRoute
   '/financials/cash-flow': typeof FinancialsCashFlowRoute
@@ -551,10 +743,24 @@ export interface FileRoutesById {
   '/inventory/recipes': typeof InventoryRecipesRoute
   '/inventory/settings': typeof InventorySettingsRoute
   '/inventory/transfers': typeof InventoryTransfersRoute
+  '/my-workspace/attendance': typeof MyWorkspaceAttendanceRoute
+  '/my-workspace/documents': typeof MyWorkspaceDocumentsRoute
+  '/my-workspace/facilitations': typeof MyWorkspaceFacilitationsRoute
+  '/my-workspace/leave': typeof MyWorkspaceLeaveRoute
+  '/my-workspace/projects': typeof MyWorkspaceProjectsRoute
+  '/my-workspace/reports': typeof MyWorkspaceReportsRoute
+  '/my-workspace/tasks': typeof MyWorkspaceTasksRoute
   '/procurement/grns': typeof ProcurementGrnsRoute
   '/procurement/inspections': typeof ProcurementInspectionsRoute
   '/procurement/purchases': typeof ProcurementPurchasesRoute
   '/procurement/rfq': typeof ProcurementRfqRoute
+  '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/calendar': typeof ProjectsCalendarRoute
+  '/projects/kanban': typeof ProjectsKanbanRoute
+  '/projects/list': typeof ProjectsListRoute
+  '/projects/reports': typeof ProjectsReportsRoute
+  '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
+  '/purchases/casuals': typeof PurchasesCasualsRoute
   '/purchases/stock-in': typeof PurchasesStockInRoute
   '/purchases/suppliers': typeof PurchasesSuppliersRoute
   '/purchases/vouchers': typeof PurchasesVouchersRoute
@@ -571,24 +777,28 @@ export interface FileRoutesById {
   '/settings_/audit': typeof SettingsAuditRoute
   '/settings_/roles': typeof SettingsRolesRoute
   '/settings_/users': typeof SettingsUsersRoute
+  '/field-service/': typeof FieldServiceIndexRoute
   '/financials/': typeof FinancialsIndexRoute
+  '/my-workspace/': typeof MyWorkspaceIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/sales/': typeof SalesIndexRoute
+  '/projects/$projectId_/updates': typeof ProjectsProjectIdUpdatesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/approvals'
     | '/changelog'
     | '/company'
     | '/consultations'
     | '/customers'
-    | '/field-service'
+    | '/documents'
     | '/financials'
     | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
-    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -598,6 +808,11 @@ export interface FileRouteTypes {
     | '/accommodation/bookings'
     | '/accommodation/floor-plan'
     | '/accommodation/rooms'
+    | '/field-service/contracts'
+    | '/field-service/dispatch'
+    | '/field-service/facilitations'
+    | '/field-service/teams'
+    | '/field-service/work-plans'
     | '/financials/accounts'
     | '/financials/balance-sheet'
     | '/financials/cash-flow'
@@ -617,10 +832,24 @@ export interface FileRouteTypes {
     | '/inventory/recipes'
     | '/inventory/settings'
     | '/inventory/transfers'
+    | '/my-workspace/attendance'
+    | '/my-workspace/documents'
+    | '/my-workspace/facilitations'
+    | '/my-workspace/leave'
+    | '/my-workspace/projects'
+    | '/my-workspace/reports'
+    | '/my-workspace/tasks'
     | '/procurement/grns'
     | '/procurement/inspections'
     | '/procurement/purchases'
     | '/procurement/rfq'
+    | '/projects/$projectId'
+    | '/projects/calendar'
+    | '/projects/kanban'
+    | '/projects/list'
+    | '/projects/reports'
+    | '/projects/time-tracking'
+    | '/purchases/casuals'
     | '/purchases/stock-in'
     | '/purchases/suppliers'
     | '/purchases/vouchers'
@@ -637,21 +866,25 @@ export interface FileRouteTypes {
     | '/settings/audit'
     | '/settings/roles'
     | '/settings/users'
+    | '/field-service/'
     | '/financials/'
+    | '/my-workspace/'
+    | '/projects/'
     | '/sales/'
+    | '/projects/$projectId/updates'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/approvals'
     | '/changelog'
     | '/company'
     | '/consultations'
     | '/customers'
-    | '/field-service'
+    | '/documents'
     | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
-    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -660,6 +893,11 @@ export interface FileRouteTypes {
     | '/accommodation/bookings'
     | '/accommodation/floor-plan'
     | '/accommodation/rooms'
+    | '/field-service/contracts'
+    | '/field-service/dispatch'
+    | '/field-service/facilitations'
+    | '/field-service/teams'
+    | '/field-service/work-plans'
     | '/financials/accounts'
     | '/financials/balance-sheet'
     | '/financials/cash-flow'
@@ -679,10 +917,24 @@ export interface FileRouteTypes {
     | '/inventory/recipes'
     | '/inventory/settings'
     | '/inventory/transfers'
+    | '/my-workspace/attendance'
+    | '/my-workspace/documents'
+    | '/my-workspace/facilitations'
+    | '/my-workspace/leave'
+    | '/my-workspace/projects'
+    | '/my-workspace/reports'
+    | '/my-workspace/tasks'
     | '/procurement/grns'
     | '/procurement/inspections'
     | '/procurement/purchases'
     | '/procurement/rfq'
+    | '/projects/$projectId'
+    | '/projects/calendar'
+    | '/projects/kanban'
+    | '/projects/list'
+    | '/projects/reports'
+    | '/projects/time-tracking'
+    | '/purchases/casuals'
     | '/purchases/stock-in'
     | '/purchases/suppliers'
     | '/purchases/vouchers'
@@ -699,22 +951,26 @@ export interface FileRouteTypes {
     | '/settings/audit'
     | '/settings/roles'
     | '/settings/users'
+    | '/field-service'
     | '/financials'
+    | '/my-workspace'
+    | '/projects'
     | '/sales'
+    | '/projects/$projectId/updates'
   id:
     | '__root__'
     | '/'
+    | '/approvals'
     | '/changelog'
     | '/company'
     | '/consultations'
     | '/customers'
-    | '/field-service'
+    | '/documents'
     | '/financials'
     | '/infrastructure'
     | '/login'
     | '/logistics'
     | '/pos'
-    | '/projects'
     | '/register'
     | '/reports'
     | '/restaurant'
@@ -724,6 +980,11 @@ export interface FileRouteTypes {
     | '/accommodation/bookings'
     | '/accommodation/floor-plan'
     | '/accommodation/rooms'
+    | '/field-service/contracts'
+    | '/field-service/dispatch'
+    | '/field-service/facilitations'
+    | '/field-service/teams'
+    | '/field-service/work-plans'
     | '/financials/accounts'
     | '/financials/balance-sheet'
     | '/financials/cash-flow'
@@ -743,10 +1004,24 @@ export interface FileRouteTypes {
     | '/inventory/recipes'
     | '/inventory/settings'
     | '/inventory/transfers'
+    | '/my-workspace/attendance'
+    | '/my-workspace/documents'
+    | '/my-workspace/facilitations'
+    | '/my-workspace/leave'
+    | '/my-workspace/projects'
+    | '/my-workspace/reports'
+    | '/my-workspace/tasks'
     | '/procurement/grns'
     | '/procurement/inspections'
     | '/procurement/purchases'
     | '/procurement/rfq'
+    | '/projects/$projectId'
+    | '/projects/calendar'
+    | '/projects/kanban'
+    | '/projects/list'
+    | '/projects/reports'
+    | '/projects/time-tracking'
+    | '/purchases/casuals'
     | '/purchases/stock-in'
     | '/purchases/suppliers'
     | '/purchases/vouchers'
@@ -763,23 +1038,27 @@ export interface FileRouteTypes {
     | '/settings_/audit'
     | '/settings_/roles'
     | '/settings_/users'
+    | '/field-service/'
     | '/financials/'
+    | '/my-workspace/'
+    | '/projects/'
     | '/sales/'
+    | '/projects/$projectId_/updates'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApprovalsRoute: typeof ApprovalsRoute
   ChangelogRoute: typeof ChangelogRoute
   CompanyRoute: typeof CompanyRoute
   ConsultationsRoute: typeof ConsultationsRoute
   CustomersRoute: typeof CustomersRoute
-  FieldServiceRoute: typeof FieldServiceRoute
+  DocumentsRoute: typeof DocumentsRoute
   FinancialsRoute: typeof FinancialsRouteWithChildren
   InfrastructureRoute: typeof InfrastructureRoute
   LoginRoute: typeof LoginRoute
   LogisticsRoute: typeof LogisticsRoute
   PosRoute: typeof PosRoute
-  ProjectsRoute: typeof ProjectsRoute
   RegisterRoute: typeof RegisterRoute
   ReportsRoute: typeof ReportsRoute
   RestaurantRoute: typeof RestaurantRoute
@@ -789,6 +1068,11 @@ export interface RootRouteChildren {
   AccommodationBookingsRoute: typeof AccommodationBookingsRoute
   AccommodationFloorPlanRoute: typeof AccommodationFloorPlanRoute
   AccommodationRoomsRoute: typeof AccommodationRoomsRoute
+  FieldServiceContractsRoute: typeof FieldServiceContractsRoute
+  FieldServiceDispatchRoute: typeof FieldServiceDispatchRoute
+  FieldServiceFacilitationsRoute: typeof FieldServiceFacilitationsRoute
+  FieldServiceTeamsRoute: typeof FieldServiceTeamsRoute
+  FieldServiceWorkPlansRoute: typeof FieldServiceWorkPlansRoute
   HrAttendanceRoute: typeof HrAttendanceRoute
   HrEmployeesRoute: typeof HrEmployeesRoute
   HrLeaveRoute: typeof HrLeaveRoute
@@ -801,10 +1085,24 @@ export interface RootRouteChildren {
   InventoryRecipesRoute: typeof InventoryRecipesRoute
   InventorySettingsRoute: typeof InventorySettingsRoute
   InventoryTransfersRoute: typeof InventoryTransfersRoute
+  MyWorkspaceAttendanceRoute: typeof MyWorkspaceAttendanceRoute
+  MyWorkspaceDocumentsRoute: typeof MyWorkspaceDocumentsRoute
+  MyWorkspaceFacilitationsRoute: typeof MyWorkspaceFacilitationsRoute
+  MyWorkspaceLeaveRoute: typeof MyWorkspaceLeaveRoute
+  MyWorkspaceProjectsRoute: typeof MyWorkspaceProjectsRoute
+  MyWorkspaceReportsRoute: typeof MyWorkspaceReportsRoute
+  MyWorkspaceTasksRoute: typeof MyWorkspaceTasksRoute
   ProcurementGrnsRoute: typeof ProcurementGrnsRoute
   ProcurementInspectionsRoute: typeof ProcurementInspectionsRoute
   ProcurementPurchasesRoute: typeof ProcurementPurchasesRoute
   ProcurementRfqRoute: typeof ProcurementRfqRoute
+  ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
+  ProjectsCalendarRoute: typeof ProjectsCalendarRoute
+  ProjectsKanbanRoute: typeof ProjectsKanbanRoute
+  ProjectsListRoute: typeof ProjectsListRoute
+  ProjectsReportsRoute: typeof ProjectsReportsRoute
+  ProjectsTimeTrackingRoute: typeof ProjectsTimeTrackingRoute
+  PurchasesCasualsRoute: typeof PurchasesCasualsRoute
   PurchasesStockInRoute: typeof PurchasesStockInRoute
   PurchasesSuppliersRoute: typeof PurchasesSuppliersRoute
   PurchasesVouchersRoute: typeof PurchasesVouchersRoute
@@ -812,6 +1110,10 @@ export interface RootRouteChildren {
   SettingsAuditRoute: typeof SettingsAuditRoute
   SettingsRolesRoute: typeof SettingsRolesRoute
   SettingsUsersRoute: typeof SettingsUsersRoute
+  FieldServiceIndexRoute: typeof FieldServiceIndexRoute
+  MyWorkspaceIndexRoute: typeof MyWorkspaceIndexRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+  ProjectsProjectIdUpdatesRoute: typeof ProjectsProjectIdUpdatesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -858,13 +1160,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/projects': {
-      id: '/projects'
-      path: '/projects'
-      fullPath: '/projects'
-      preLoaderRoute: typeof ProjectsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/pos': {
       id: '/pos'
       path: '/pos'
@@ -900,11 +1195,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinancialsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/field-service': {
-      id: '/field-service'
-      path: '/field-service'
-      fullPath: '/field-service'
-      preLoaderRoute: typeof FieldServiceRouteImport
+    '/documents': {
+      id: '/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof DocumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -935,6 +1230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChangelogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/approvals': {
+      id: '/approvals'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof ApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -949,12 +1251,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SalesIndexRouteImport
       parentRoute: typeof SalesRoute
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/': {
+      id: '/my-workspace/'
+      path: '/my-workspace'
+      fullPath: '/my-workspace/'
+      preLoaderRoute: typeof MyWorkspaceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/financials/': {
       id: '/financials/'
       path: '/'
       fullPath: '/financials/'
       preLoaderRoute: typeof FinancialsIndexRouteImport
       parentRoute: typeof FinancialsRoute
+    }
+    '/field-service/': {
+      id: '/field-service/'
+      path: '/field-service'
+      fullPath: '/field-service/'
+      preLoaderRoute: typeof FieldServiceIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/settings_/users': {
       id: '/settings_/users'
@@ -1068,6 +1391,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PurchasesStockInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/purchases/casuals': {
+      id: '/purchases/casuals'
+      path: '/purchases/casuals'
+      fullPath: '/purchases/casuals'
+      preLoaderRoute: typeof PurchasesCasualsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/time-tracking': {
+      id: '/projects/time-tracking'
+      path: '/projects/time-tracking'
+      fullPath: '/projects/time-tracking'
+      preLoaderRoute: typeof ProjectsTimeTrackingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/reports': {
+      id: '/projects/reports'
+      path: '/projects/reports'
+      fullPath: '/projects/reports'
+      preLoaderRoute: typeof ProjectsReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/list': {
+      id: '/projects/list'
+      path: '/projects/list'
+      fullPath: '/projects/list'
+      preLoaderRoute: typeof ProjectsListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/kanban': {
+      id: '/projects/kanban'
+      path: '/projects/kanban'
+      fullPath: '/projects/kanban'
+      preLoaderRoute: typeof ProjectsKanbanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/calendar': {
+      id: '/projects/calendar'
+      path: '/projects/calendar'
+      fullPath: '/projects/calendar'
+      preLoaderRoute: typeof ProjectsCalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId': {
+      id: '/projects/$projectId'
+      path: '/projects/$projectId'
+      fullPath: '/projects/$projectId'
+      preLoaderRoute: typeof ProjectsProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/procurement/rfq': {
       id: '/procurement/rfq'
       path: '/procurement/rfq'
@@ -1094,6 +1466,55 @@ declare module '@tanstack/react-router' {
       path: '/procurement/grns'
       fullPath: '/procurement/grns'
       preLoaderRoute: typeof ProcurementGrnsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/tasks': {
+      id: '/my-workspace/tasks'
+      path: '/my-workspace/tasks'
+      fullPath: '/my-workspace/tasks'
+      preLoaderRoute: typeof MyWorkspaceTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/reports': {
+      id: '/my-workspace/reports'
+      path: '/my-workspace/reports'
+      fullPath: '/my-workspace/reports'
+      preLoaderRoute: typeof MyWorkspaceReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/projects': {
+      id: '/my-workspace/projects'
+      path: '/my-workspace/projects'
+      fullPath: '/my-workspace/projects'
+      preLoaderRoute: typeof MyWorkspaceProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/leave': {
+      id: '/my-workspace/leave'
+      path: '/my-workspace/leave'
+      fullPath: '/my-workspace/leave'
+      preLoaderRoute: typeof MyWorkspaceLeaveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/facilitations': {
+      id: '/my-workspace/facilitations'
+      path: '/my-workspace/facilitations'
+      fullPath: '/my-workspace/facilitations'
+      preLoaderRoute: typeof MyWorkspaceFacilitationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/documents': {
+      id: '/my-workspace/documents'
+      path: '/my-workspace/documents'
+      fullPath: '/my-workspace/documents'
+      preLoaderRoute: typeof MyWorkspaceDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-workspace/attendance': {
+      id: '/my-workspace/attendance'
+      path: '/my-workspace/attendance'
+      fullPath: '/my-workspace/attendance'
+      preLoaderRoute: typeof MyWorkspaceAttendanceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory/transfers': {
@@ -1229,6 +1650,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinancialsAccountsRouteImport
       parentRoute: typeof FinancialsRoute
     }
+    '/field-service/work-plans': {
+      id: '/field-service/work-plans'
+      path: '/field-service/work-plans'
+      fullPath: '/field-service/work-plans'
+      preLoaderRoute: typeof FieldServiceWorkPlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/field-service/teams': {
+      id: '/field-service/teams'
+      path: '/field-service/teams'
+      fullPath: '/field-service/teams'
+      preLoaderRoute: typeof FieldServiceTeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/field-service/facilitations': {
+      id: '/field-service/facilitations'
+      path: '/field-service/facilitations'
+      fullPath: '/field-service/facilitations'
+      preLoaderRoute: typeof FieldServiceFacilitationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/field-service/dispatch': {
+      id: '/field-service/dispatch'
+      path: '/field-service/dispatch'
+      fullPath: '/field-service/dispatch'
+      preLoaderRoute: typeof FieldServiceDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/field-service/contracts': {
+      id: '/field-service/contracts'
+      path: '/field-service/contracts'
+      fullPath: '/field-service/contracts'
+      preLoaderRoute: typeof FieldServiceContractsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/accommodation/rooms': {
       id: '/accommodation/rooms'
       path: '/accommodation/rooms'
@@ -1248,6 +1704,13 @@ declare module '@tanstack/react-router' {
       path: '/accommodation/bookings'
       fullPath: '/accommodation/bookings'
       preLoaderRoute: typeof AccommodationBookingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId_/updates': {
+      id: '/projects/$projectId_/updates'
+      path: '/projects/$projectId/updates'
+      fullPath: '/projects/$projectId/updates'
+      preLoaderRoute: typeof ProjectsProjectIdUpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1309,17 +1772,17 @@ const SalesRouteWithChildren = SalesRoute._addFileChildren(SalesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApprovalsRoute: ApprovalsRoute,
   ChangelogRoute: ChangelogRoute,
   CompanyRoute: CompanyRoute,
   ConsultationsRoute: ConsultationsRoute,
   CustomersRoute: CustomersRoute,
-  FieldServiceRoute: FieldServiceRoute,
+  DocumentsRoute: DocumentsRoute,
   FinancialsRoute: FinancialsRouteWithChildren,
   InfrastructureRoute: InfrastructureRoute,
   LoginRoute: LoginRoute,
   LogisticsRoute: LogisticsRoute,
   PosRoute: PosRoute,
-  ProjectsRoute: ProjectsRoute,
   RegisterRoute: RegisterRoute,
   ReportsRoute: ReportsRoute,
   RestaurantRoute: RestaurantRoute,
@@ -1329,6 +1792,11 @@ const rootRouteChildren: RootRouteChildren = {
   AccommodationBookingsRoute: AccommodationBookingsRoute,
   AccommodationFloorPlanRoute: AccommodationFloorPlanRoute,
   AccommodationRoomsRoute: AccommodationRoomsRoute,
+  FieldServiceContractsRoute: FieldServiceContractsRoute,
+  FieldServiceDispatchRoute: FieldServiceDispatchRoute,
+  FieldServiceFacilitationsRoute: FieldServiceFacilitationsRoute,
+  FieldServiceTeamsRoute: FieldServiceTeamsRoute,
+  FieldServiceWorkPlansRoute: FieldServiceWorkPlansRoute,
   HrAttendanceRoute: HrAttendanceRoute,
   HrEmployeesRoute: HrEmployeesRoute,
   HrLeaveRoute: HrLeaveRoute,
@@ -1341,10 +1809,24 @@ const rootRouteChildren: RootRouteChildren = {
   InventoryRecipesRoute: InventoryRecipesRoute,
   InventorySettingsRoute: InventorySettingsRoute,
   InventoryTransfersRoute: InventoryTransfersRoute,
+  MyWorkspaceAttendanceRoute: MyWorkspaceAttendanceRoute,
+  MyWorkspaceDocumentsRoute: MyWorkspaceDocumentsRoute,
+  MyWorkspaceFacilitationsRoute: MyWorkspaceFacilitationsRoute,
+  MyWorkspaceLeaveRoute: MyWorkspaceLeaveRoute,
+  MyWorkspaceProjectsRoute: MyWorkspaceProjectsRoute,
+  MyWorkspaceReportsRoute: MyWorkspaceReportsRoute,
+  MyWorkspaceTasksRoute: MyWorkspaceTasksRoute,
   ProcurementGrnsRoute: ProcurementGrnsRoute,
   ProcurementInspectionsRoute: ProcurementInspectionsRoute,
   ProcurementPurchasesRoute: ProcurementPurchasesRoute,
   ProcurementRfqRoute: ProcurementRfqRoute,
+  ProjectsProjectIdRoute: ProjectsProjectIdRoute,
+  ProjectsCalendarRoute: ProjectsCalendarRoute,
+  ProjectsKanbanRoute: ProjectsKanbanRoute,
+  ProjectsListRoute: ProjectsListRoute,
+  ProjectsReportsRoute: ProjectsReportsRoute,
+  ProjectsTimeTrackingRoute: ProjectsTimeTrackingRoute,
+  PurchasesCasualsRoute: PurchasesCasualsRoute,
   PurchasesStockInRoute: PurchasesStockInRoute,
   PurchasesSuppliersRoute: PurchasesSuppliersRoute,
   PurchasesVouchersRoute: PurchasesVouchersRoute,
@@ -1352,6 +1834,10 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsAuditRoute: SettingsAuditRoute,
   SettingsRolesRoute: SettingsRolesRoute,
   SettingsUsersRoute: SettingsUsersRoute,
+  FieldServiceIndexRoute: FieldServiceIndexRoute,
+  MyWorkspaceIndexRoute: MyWorkspaceIndexRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+  ProjectsProjectIdUpdatesRoute: ProjectsProjectIdUpdatesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

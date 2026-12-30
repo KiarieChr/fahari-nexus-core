@@ -12,7 +12,12 @@ import {
   X,
   Send,
   Sparkles,
+  Loader2,
+  Download,
+  UserPlus,
+  BarChart3,
 } from "lucide-react";
+import { PipelineReportModal } from "../../components/reports/PipelineReportModal";
 import {
   useSalesQuotations,
   useCreateSalesQuotation,
@@ -21,6 +26,7 @@ import {
   useConvertQuotationToInvoice,
   useServiceItems,
   useCreateServiceItem,
+  useQuickCreateClient,
 } from "../../lib/api-sales-docs";
 import { useClientsDirectory } from "../../lib/api-field-service";
 import { useCompany, useProducts } from "../../lib/api-hooks";
@@ -50,28 +56,37 @@ function SalesQuotationsPage() {
 
   const { data: serviceItems = [] } = useServiceItems(true);
   const { data: allProducts = [] } = useProducts();
-  const catalogItems: any[] = isServiceOnly
-    ? serviceItems
-    : Array.isArray(allProducts)
+  const catalogItems: any[] = Array.isArray(allProducts)
     ? allProducts
-    : (allProducts as any)?.results || [];
+    : (allProducts as any)?.results || serviceItems;
 
   const createQuotation = useCreateSalesQuotation();
   const sendEmail = useSendQuotationEmail();
   const convertToPO = useConvertQuotationToPO();
   const convertToInvoice = useConvertQuotationToInvoice();
   const createServiceItem = useCreateServiceItem();
+  const quickCreateClient = useQuickCreateClient();
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [showNewService, setShowNewService] = useState(false);
+  const [showQuickClient, setShowQuickClient] = useState(false);
+  const [quickClient, setQuickClient] = useState({ name: "", phone: "", email: "", address: "" });
   const [newService, setNewService] = useState({ name: "", selling_price: "", description: "" });
+  const [drawerQuote, setDrawerQuote] = useState<any | null>(null);
+
+  const [loadingPdfId, setLoadingPdfId] = useState<number | null>(null);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfTitle, setPdfTitle] = useState("");
+
   const [emailModal, setEmailModal] = useState<any | null>(null);
   const [emailForm, setEmailForm] = useState({ to: "", subject: "", message: "" });
 
   const [form, setForm] = useState({
+    quotation_number: "",
     client: "",
     title: "",
     valid_until: "",
@@ -87,15 +102,28 @@ function SalesQuotationsPage() {
   const clientList: any[] = Array.isArray(clients) ? clients : (clients as any)?.results || [];
   const qtList: any[] = Array.isArray(quotations) ? quotations : [];
 
+  const kpis = useMemo(() => {
+    const totalVal = qtList.reduce((s, q) => s + Number(q.total || 0), 0);
+    return {
+      count: qtList.length,
+      totalVal,
+      sent: qtList.filter((q) => q.status === "sent").length,
+      accepted: qtList.filter((q) => q.status === "accepted").length,
+      invoiced: qtList.filter((q) => q.status === "invoiced").length,
+    };
+  }, [qtList]);
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return qtList;
-    const q = search.toLowerCase();
-    return qtList.filter((qt) =>
-      `${qt.quotation_number} ${qt.title} ${qt.client_name || ""} ${qt.customer_name || ""}`
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [qtList, search]);
+    return qtList.filter((qt) => {
+      if (statusFilter !== "all" && qt.status !== statusFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${qt.quotation_number} ${qt.title} ${qt.client_name || ""} ${qt.customer_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [qtList, statusFilter, search]);
 
   const subtotal = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_price || 0), 0);
   const taxAmt = (subtotal * Number(form.tax_rate || 0)) / 100;
@@ -118,6 +146,20 @@ function SalesQuotationsPage() {
     setItems(next);
   };
 
+  const handleQuickCreateClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickClient.name.trim()) return;
+    try {
+      const created = await quickCreateClient.mutateAsync(quickClient);
+      toast.success(`Client "${created.name}" added.`);
+      setForm((prev) => ({ ...prev, client: `client-${created.id}` }));
+      setQuickClient({ name: "", phone: "", email: "", address: "" });
+      setShowQuickClient(false);
+    } catch {
+      toast.error("Failed to create client.");
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const validItems = items.filter((it) => it.name.trim());
@@ -125,9 +167,14 @@ function SalesQuotationsPage() {
       toast.error("Add at least one line item.");
       return;
     }
+    const selectedClient = clientList.find(
+      (c) => (c.key || String(c.client_id || c.id)) === form.client
+    );
     try {
       await createQuotation.mutateAsync({
-        client: form.client ? Number(form.client) : null,
+        ...(form.quotation_number.trim() ? { quotation_number: form.quotation_number.trim() } : {}),
+        client: selectedClient?.client_id ?? null,
+        customer: selectedClient?.customer_id ?? null,
         title: form.title,
         valid_until: form.valid_until || null,
         tax_rate: Number(form.tax_rate || 0),
@@ -155,13 +202,22 @@ function SalesQuotationsPage() {
   };
 
   const handlePreviewPdf = async (qt: any) => {
+    setLoadingPdfId(qt.id);
+    setPdfTitle(`Quotation ${qt.quotation_number}`);
+    setPdfUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setPdfModalOpen(true);
     try {
       const resp = await api.get(`/api/v1/sales/quotations/${qt.id}/pdf/`, { responseType: "blob" });
       const url = URL.createObjectURL(new Blob([resp.data], { type: "application/pdf" }));
       setPdfUrl(url);
-      setPdfTitle(`Quotation ${qt.quotation_number}`);
     } catch {
       toast.error("Could not generate quotation PDF.");
+      setPdfModalOpen(false);
+    } finally {
+      setLoadingPdfId(null);
     }
   };
 
@@ -217,10 +273,16 @@ function SalesQuotationsPage() {
           </span>
           <h1 className="text-2xl font-black text-slate-900 mt-2">Customer Quotations</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Create branded quotations, email PDFs directly to clients, and convert accepted quotes into Customer POs or eTIMS Invoices.
+            Create branded quotations, email PDFs directly to clients, and convert accepted quotes into Customer POs or Invoices.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowReportModal(true)}
+            className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <BarChart3 className="size-4 text-teal-700" /> Quotations Report
+          </button>
           {isServiceOnly && (
             <button
               onClick={() => setShowNewService(true)}
@@ -238,8 +300,42 @@ function SalesQuotationsPage() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Total Quoted ({kpis.count})</p>
+          <p className="text-xl font-black text-slate-900 mt-1 tabular-nums">KES {kpis.totalVal.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-sky-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-sky-600">Sent / Awaiting</p>
+          <p className="text-xl font-black text-sky-700 mt-1">{kpis.sent}</p>
+        </div>
+        <div className="bg-white border border-indigo-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-indigo-600">Accepted / LPO</p>
+          <p className="text-xl font-black text-indigo-700 mt-1">{kpis.accepted}</p>
+        </div>
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-emerald-600">Converted to Invoice</p>
+          <p className="text-xl font-black text-emerald-700 mt-1">{kpis.invoiced}</p>
+        </div>
+      </div>
+
+      {/* Filter Pills & Search */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {["all", "draft", "sent", "accepted", "invoiced"].map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={cn(
+                "px-3 py-1.5 rounded-xl text-xs font-bold capitalize cursor-pointer transition-colors",
+                statusFilter === st ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              )}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
         <div className="relative w-full md:w-80">
           <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -250,9 +346,6 @@ function SalesQuotationsPage() {
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none"
           />
         </div>
-        <span className="text-xs font-bold text-slate-500">
-          {isServiceOnly ? "Service Catalog Mode (Inventory Off)" : "Standard Catalog"}
-        </span>
       </div>
 
       {/* Table */}
@@ -279,12 +372,16 @@ function SalesQuotationsPage() {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    No quotations yet. Click &ldquo;New Quotation&rdquo; to create one.
+                    No quotations match your filter. Click &ldquo;New Quotation&rdquo; to create one.
                   </td>
                 </tr>
               ) : (
                 filtered.map((qt) => (
-                  <tr key={qt.id} className="hover:bg-slate-50/70">
+                  <tr
+                    key={qt.id}
+                    onClick={() => setDrawerQuote(qt)}
+                    className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                  >
                     <td className="py-3.5 px-5">
                       <div className="font-bold text-slate-900">{qt.quotation_number}</div>
                       {qt.title && <div className="text-[11px] text-slate-500">{qt.title}</div>}
@@ -315,31 +412,19 @@ function SalesQuotationsPage() {
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                       {Number(qt.total).toLocaleString()}
                     </td>
-                    <td className="py-3.5 px-5 text-right">
+                    <td className="py-3.5 px-5 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           onClick={() => handlePreviewPdf(qt)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
-                          title="Preview Branded PDF"
+                          disabled={loadingPdfId === qt.id}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                         >
-                          <Eye className="size-3.5" /> PDF
-                        </button>
-                        <button
-                          onClick={() => openEmailModal(qt)}
-                          className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Mail className="size-3.5" /> Email
-                        </button>
-                        <button
-                          onClick={() =>
-                            convertToPO.mutate(
-                              { id: qt.id },
-                              { onSuccess: () => toast.success("Converted to Customer PO!") }
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <ClipboardCheck className="size-3.5" /> To PO
+                          {loadingPdfId === qt.id ? (
+                            <Loader2 className="size-3.5 animate-spin text-indigo-600" />
+                          ) : (
+                            <Eye className="size-3.5" />
+                          )}
+                          <span>{loadingPdfId === qt.id ? "Loading..." : "PDF"}</span>
                         </button>
                         {qt.status !== "invoiced" && (
                           <button
@@ -354,6 +439,12 @@ function SalesQuotationsPage() {
                             <Receipt className="size-3.5" /> Invoice
                           </button>
                         )}
+                        <button
+                          onClick={() => setDrawerQuote(qt)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                        >
+                          More
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -364,10 +455,105 @@ function SalesQuotationsPage() {
         </div>
       </div>
 
+      {/* Slide-Over Details Drawer */}
+      {drawerQuote && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+          <div className="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 p-6 overflow-y-auto space-y-5">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase text-indigo-600">Quotation Details</span>
+                <h2 className="text-xl font-black text-slate-900">{drawerQuote.quotation_number}</h2>
+                <p className="text-xs text-slate-500">{drawerQuote.title || "Sales Proposal"}</p>
+              </div>
+              <button onClick={() => setDrawerQuote(null)} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
+                <X className="size-5 text-slate-500" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80 text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400">Client</span>
+                <div className="font-bold text-slate-900 mt-0.5">{drawerQuote.client_name || drawerQuote.customer_name || "General"}</div>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400">Total Estimate</span>
+                <div className="font-mono font-black text-slate-900 mt-0.5">KES {Number(drawerQuote.total).toLocaleString()}</div>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400">Line Items</h3>
+              <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100">
+                {(drawerQuote.items || []).map((it: any, i: number) => (
+                  <div key={i} className="p-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-slate-800">{it.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {it.quantity} × KES {Number(it.unit_price).toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="font-mono font-bold text-slate-900">KES {Number(it.subtotal).toLocaleString()}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2 text-xs">
+              <button
+                onClick={() => handlePreviewPdf(drawerQuote)}
+                className="h-10 rounded-xl border border-slate-200 hover:bg-slate-50 font-bold text-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="size-4" /> Preview PDF
+              </button>
+              <button
+                onClick={() => openEmailModal(drawerQuote)}
+                className="h-10 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 font-bold text-sky-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Mail className="size-4" /> Email PDF
+              </button>
+              <button
+                onClick={() =>
+                  convertToPO.mutate(
+                    { id: drawerQuote.id },
+                    {
+                      onSuccess: () => {
+                        toast.success("Converted to Customer PO & Onboarding Project!");
+                        setDrawerQuote(null);
+                      },
+                    }
+                  )
+                }
+                className="h-10 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 font-bold text-indigo-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ClipboardCheck className="size-4" /> Convert to PO
+              </button>
+              {drawerQuote.status !== "invoiced" && (
+                <button
+                  onClick={() =>
+                    convertToInvoice.mutate(
+                      { id: drawerQuote.id },
+                      {
+                        onSuccess: () => {
+                          toast.success("Invoice created!");
+                          setDrawerQuote(null);
+                        },
+                      }
+                    )
+                  }
+                  className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Receipt className="size-4" /> Convert to Invoice
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Create Quotation Modal */}
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <h2 className="text-lg font-black text-slate-900">Create Customer Quotation</h2>
               <button onClick={() => setShowCreate(false)} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
@@ -375,17 +561,37 @@ function SalesQuotationsPage() {
               </button>
             </div>
             <form onSubmit={handleCreate} className="space-y-4 mt-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Client</label>
+                  <label className="block font-bold text-slate-700 mb-1">Ref / Quote # (optional)</label>
+                  <input
+                    type="text"
+                    value={form.quotation_number}
+                    onChange={(e) => setForm({ ...form, quotation_number: e.target.value })}
+                    placeholder="Auto if blank"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-700">Client *</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickClient(!showQuickClient)}
+                      className="text-[10px] font-bold text-indigo-600 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <UserPlus className="size-3" /> Quick Add
+                    </button>
+                  </div>
                   <select
+                    required
                     value={form.client}
                     onChange={(e) => setForm({ ...form, client: e.target.value })}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white"
                   >
                     <option value="">-- Select Client --</option>
                     {clientList.map((c) => (
-                      <option key={c.id} value={c.id}>
+                      <option key={c.key || c.id} value={c.key || String(c.client_id || c.id)}>
                         {c.name}
                       </option>
                     ))}
@@ -397,7 +603,7 @@ function SalesQuotationsPage() {
                     type="text"
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    placeholder="e.g. Monthly Advisory / Fibre Setup"
+                    placeholder="e.g. Fibre Setup / Advisory"
                     className="w-full h-10 px-3 rounded-xl border border-slate-200"
                   />
                 </div>
@@ -412,11 +618,52 @@ function SalesQuotationsPage() {
                 </div>
               </div>
 
-              {/* Line Items */}
+              {/* Inline Quick Add Client */}
+              {showQuickClient && (
+                <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
+                  <input
+                    type="text"
+                    placeholder="Client Name *"
+                    value={quickClient.name}
+                    onChange={(e) => setQuickClient({ ...quickClient, name: e.target.value })}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone"
+                    value={quickClient.phone}
+                    onChange={(e) => setQuickClient({ ...quickClient, phone: e.target.value })}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white"
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email"
+                    value={quickClient.email}
+                    onChange={(e) => setQuickClient({ ...quickClient, email: e.target.value })}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Address"
+                    value={quickClient.address}
+                    onChange={(e) => setQuickClient({ ...quickClient, address: e.target.value })}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickCreateClient}
+                    className="h-9 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer"
+                  >
+                    Save Client
+                  </button>
+                </div>
+              )}
+
+              {/* Line Items with Line Totals */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-black uppercase tracking-wider text-slate-500 text-[10px]">
-                    {isServiceOnly ? "Service Items (Service-Only Mode)" : "Products & Services"}
+                    {isServiceOnly ? "Services & Equipment" : "Products & Services"}
                   </span>
                   <div className="flex items-center gap-3">
                     {isServiceOnly && (
@@ -439,61 +686,67 @@ function SalesQuotationsPage() {
                     </button>
                   </div>
                 </div>
-                {items.map((it, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                    <select
-                      value={it.product ? String(it.product) : ""}
-                      onChange={(e) => handleSelectCatalogItem(idx, e.target.value)}
-                      className="col-span-4 h-9 px-2 rounded-lg border border-slate-200 bg-white"
-                    >
-                      <option value="">-- Pick {isServiceOnly ? "Service" : "Item"} --</option>
-                      {catalogItems.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (KES {Number(p.selling_price || 0).toLocaleString()})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={it.name}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx].name = e.target.value;
-                        setItems(n);
-                      }}
-                      placeholder="Item / Service name"
-                      className="col-span-4 h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      value={it.quantity}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx].quantity = Number(e.target.value);
-                        setItems(n);
-                      }}
-                      className="col-span-1 h-9 px-2 rounded-lg border border-slate-200 bg-white text-center"
-                    />
-                    <input
-                      type="number"
-                      value={it.unit_price}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx].unit_price = Number(e.target.value);
-                        setItems(n);
-                      }}
-                      className="col-span-2 h-9 px-2 rounded-lg border border-slate-200 bg-white text-right"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => items.length > 1 && setItems(items.filter((_, i) => i !== idx))}
-                      className="col-span-1 flex justify-center text-rose-500 cursor-pointer"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </div>
-                ))}
+                {items.map((it, idx) => {
+                  const lineTotal = Number(it.quantity || 0) * Number(it.unit_price || 0);
+                  return (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                      <select
+                        value={it.product ? String(it.product) : ""}
+                        onChange={(e) => handleSelectCatalogItem(idx, e.target.value)}
+                        className="col-span-3 h-9 px-2 rounded-lg border border-slate-200 bg-white"
+                      >
+                        <option value="">-- Pick Item --</option>
+                        {catalogItems.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (KES {Number(p.selling_price || 0).toLocaleString()})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={it.name}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx].name = e.target.value;
+                          setItems(n);
+                        }}
+                        placeholder="Item / Service name"
+                        className="col-span-3 h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        value={it.quantity}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx].quantity = Number(e.target.value);
+                          setItems(n);
+                        }}
+                        className="col-span-1 h-9 px-2 rounded-lg border border-slate-200 bg-white text-center"
+                      />
+                      <input
+                        type="number"
+                        value={it.unit_price}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx].unit_price = Number(e.target.value);
+                          setItems(n);
+                        }}
+                        className="col-span-2 h-9 px-2 rounded-lg border border-slate-200 bg-white text-right"
+                      />
+                      <div className="col-span-2 text-right font-mono font-bold text-slate-700 pr-1">
+                        {lineTotal.toLocaleString()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => items.length > 1 && setItems(items.filter((_, i) => i !== idx))}
+                        className="col-span-1 flex justify-center text-rose-500 cursor-pointer"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -515,9 +768,11 @@ function SalesQuotationsPage() {
                     className="w-full h-9 px-3 rounded-xl border border-slate-200"
                   />
                 </div>
-                <div className="p-3 rounded-xl bg-slate-900 text-white text-right">
-                  <div className="text-[10px] text-slate-400 uppercase">Estimated Total</div>
-                  <div className="text-base font-black">KES {total.toLocaleString()}</div>
+                <div className="p-3 rounded-xl bg-slate-900 text-white text-right space-y-0.5">
+                  <div className="text-[10px] text-slate-400">
+                    Sub: KES {subtotal.toLocaleString()} • VAT: KES {taxAmt.toLocaleString()}
+                  </div>
+                  <div className="text-base font-black">Total: KES {total.toLocaleString()}</div>
                 </div>
               </div>
 
@@ -662,26 +917,51 @@ function SalesQuotationsPage() {
         </div>
       )}
 
-      {/* Branded PDF Preview Modal */}
-      {pdfUrl && (
+      {/* Branded PDF Preview Modal with Loader & Download */}
+      {pdfModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-4xl w-full h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
               <h3 className="text-sm font-black text-slate-900">{pdfTitle}</h3>
-              <button
-                onClick={() => {
-                  URL.revokeObjectURL(pdfUrl);
-                  setPdfUrl(null);
-                }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="size-4 text-slate-500" />
-              </button>
+              <div className="flex items-center gap-2">
+                {pdfUrl && (
+                  <a
+                    href={pdfUrl}
+                    download={`${pdfTitle.replace(/\s+/g, "_")}.pdf`}
+                    className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Download className="size-3.5" /> Download PDF
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+                    setPdfUrl(null);
+                    setPdfModalOpen(false);
+                  }}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="size-4 text-slate-500" />
+                </button>
+              </div>
             </div>
-            <iframe src={pdfUrl} className="w-full flex-1 border-0" title={pdfTitle} />
+            {pdfUrl ? (
+              <iframe src={pdfUrl} className="w-full flex-1 border-0" title={pdfTitle} />
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-slate-500 text-xs">
+                <Loader2 className="size-8 animate-spin text-indigo-600" />
+                <span className="font-bold">Generating Branded PDF...</span>
+              </div>
+            )}
           </div>
         </div>
       )}
+      <PipelineReportModal
+        open={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        reportType="quotations_pipeline"
+        title="Sales Quotations & Win-Rate Report"
+      />
     </div>
   );
 }

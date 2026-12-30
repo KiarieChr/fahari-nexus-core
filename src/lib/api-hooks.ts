@@ -85,6 +85,8 @@ export const useDashboardStats = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -103,6 +105,8 @@ export const useProducts = (params?: any) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -278,6 +282,8 @@ export const useTransfers = () => {
       return response.data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -291,6 +297,8 @@ export const useMovements = (params?: any) => {
       return response.data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -324,6 +332,8 @@ export const useMovementAnalytics = () => {
       return response.data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -549,6 +559,8 @@ export const useCategories = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -561,6 +573,8 @@ export const useBrands = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -653,6 +667,8 @@ export const useSuppliers = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -664,6 +680,8 @@ export const usePurchases = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 export const useUserProfile = () => {
@@ -674,6 +692,8 @@ export const useUserProfile = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -694,6 +714,8 @@ export const useCompany = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -705,6 +727,8 @@ export const useInventorySettings = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -747,6 +771,8 @@ export const useSales = (params?: any) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -772,6 +798,8 @@ export const useSaleReturns = (params?: any) => {
       return Array.isArray(data) ? data : data?.results || [];
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -820,6 +848,8 @@ export const usePOSTerminals = () => {
       return Array.isArray(data) ? data : data?.results || [];
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -891,6 +921,8 @@ export const useKDSTickets = (params?: any) => {
     },
     refetchInterval: 5000,
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -999,6 +1031,8 @@ export const useMyWorkShifts = () => {
       return data.results || [];
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1342,6 +1376,8 @@ export const useCustomers = (params?: any) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1394,6 +1430,8 @@ export const useDebtPayments = (customerId?: number) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1421,6 +1459,8 @@ export const useLoyaltyTransactions = (customerId?: number) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1489,6 +1529,8 @@ export const useEtimsConfig = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1500,6 +1542,8 @@ export const useSystemVersion = () => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -1990,6 +2034,8 @@ export const useAuditTrail = (params: any = {}) => {
       return data;
     },
     enabled: typeof window !== "undefined" && !!localStorage.getItem("fahari-token"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 };
 

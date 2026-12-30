@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Wrench,
   Users,
@@ -16,7 +16,14 @@ import {
   Clock,
   Eye,
   Search,
+  LayoutGrid,
+  List,
+  FolderKanban,
+  ClipboardList,
+  Wallet,
 } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   useServiceTeams,
   useCreateServiceTeam,
@@ -50,7 +57,7 @@ import { useEmployees } from "@/lib/api-hooks";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/field-service")({
+export const Route = createFileRoute("/field-service/dispatch")({
   head: () => ({ meta: [{ title: "Teams & Field Dispatch — Fahari Nexus" }] }),
   component: FieldServicePage,
 });
@@ -58,6 +65,10 @@ export const Route = createFileRoute("/field-service")({
 function FieldServicePage() {
   const [activeTab, setActiveTab] = useState<"tasks" | "projects" | "teams" | "members" | "facilitations" | "reports" | "contracts">("tasks");
   const [cadenceFilter, setCadenceFilter] = useState<string>("all");
+  const [taskView, setTaskView] = useState<"table" | "schedule">("table");
+  const [taskTeamFilter, setTaskTeamFilter] = useState<string>("all");
+  const [taskSearch, setTaskSearch] = useState("");
+  const [selectedTaskDrawer, setSelectedTaskDrawer] = useState<any>(null);
   const [memberSearch, setMemberSearch] = useState("");
   const [clockFilter, setClockFilter] = useState<"all" | "clocked_in" | "not_clocked_in">("all");
   const [drilldownEmpId, setDrilldownEmpId] = useState<number | null>(null);
@@ -270,6 +281,24 @@ function FieldServicePage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              to="/projects"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5"
+            >
+              <FolderKanban className="size-3.5 text-indigo-600" /> Projects
+            </Link>
+            <Link
+              to="/field-service/work-plans"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5"
+            >
+              <ClipboardList className="size-3.5 text-indigo-600" /> Work Plans
+            </Link>
+            <Link
+              to="/field-service/facilitations"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5"
+            >
+              <Wallet className="size-3.5 text-emerald-600" /> Facilitations
+            </Link>
             <button
               type="button"
               onClick={() => setIsBudgetTypeModal(true)}
@@ -356,34 +385,134 @@ function FieldServicePage() {
         {/* Tasks Tab */}
         {activeTab === "tasks" && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 flex-wrap">
-              {[
-                { id: "all", label: "All Cadences" },
-                { id: "daily", label: "Daily Tasks" },
-                { id: "weekly", label: "Weekly Tasks" },
-                { id: "one_off", label: "One-Off" },
-              ].map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCadenceFilter(c.id)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer",
-                    cadenceFilter === c.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"
-                  )}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { id: "all", label: "All Cadences" },
+                  { id: "daily", label: "Daily Tasks" },
+                  { id: "weekly", label: "Weekly Tasks" },
+                  { id: "one_off", label: "One-Off" },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCadenceFilter(c.id)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer",
+                      cadenceFilter === c.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"
+                    )}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={taskTeamFilter}
+                  onChange={(e) => setTaskTeamFilter(e.target.value)}
+                  className="h-9 px-2.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold text-slate-700"
                 >
-                  {c.label}
-                </button>
-              ))}
+                  <option value="all">All Teams</option>
+                  {teams.map((tm: any) => (
+                    <option key={tm.id} value={String(tm.id)}>{tm.name}</option>
+                  ))}
+                </select>
+                <div className="relative w-48">
+                  <Search className="size-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={taskSearch}
+                    onChange={(e) => setTaskSearch(e.target.value)}
+                    placeholder="Search tasks, site..."
+                    className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 text-xs bg-white"
+                  />
+                </div>
+                <div className="flex items-center bg-white border border-slate-200 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setTaskView("table")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer",
+                      taskView === "table" ? "bg-slate-900 text-white" : "text-slate-500"
+                    )}
+                  >
+                    <List className="size-3.5" /> Table
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskView("schedule")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer",
+                      taskView === "schedule" ? "bg-slate-900 text-white" : "text-slate-500"
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" /> Dispatch Board
+                  </button>
+                </div>
+              </div>
             </div>
 
             {loadingTasks ? (
-              <div className="p-12 text-center"><Loader2 className="size-6 animate-spin mx-auto text-indigo-600" /></div>
-            ) : filteredTasks.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400">
-                No technician tasks assigned yet. Click "Assign Task" to dispatch a daily or weekly job.
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+                <Skeleton className="h-10 w-full rounded-xl" />
+                <Skeleton className="h-10 w-full rounded-xl" />
+                <Skeleton className="h-10 w-full rounded-xl" />
               </div>
-            ) : (
+            ) : (() => {
+              const displayTasks = filteredTasks.filter((t: any) => {
+                if (taskTeamFilter !== "all" && String(t.team || "") !== taskTeamFilter) return false;
+                if (taskSearch.trim()) {
+                  const q = taskSearch.toLowerCase();
+                  const hay = `${t.title || ""} ${t.description || ""} ${t.customer_name || ""} ${t.site_address || ""} ${t.technician_name || ""}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                return true;
+              });
+              if (displayTasks.length === 0) {
+                return (
+                  <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400">
+                    No technician tasks match your filter. Click &ldquo;Assign Task&rdquo; to dispatch a daily or weekly job.
+                  </div>
+                );
+              }
+              if (taskView === "schedule") {
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {["assigned", "in_progress", "completed"].map((st) => {
+                      const col = displayTasks.filter((t: any) =>
+                        st === "completed" ? ["completed", "verified"].includes(t.status) : t.status === st
+                      );
+                      return (
+                        <div key={st} className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3 min-h-[220px]">
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <span className="text-[11px] font-black uppercase text-slate-600">{st.replace("_", " ")}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">{col.length}</span>
+                          </div>
+                          <div className="space-y-2.5">
+                            {col.map((t: any) => (
+                              <div
+                                key={t.id}
+                                onClick={() => setSelectedTaskDrawer(t)}
+                                className="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 bg-slate-50/60 hover:bg-white cursor-pointer space-y-1.5 transition-all"
+                              >
+                                <div className="font-bold text-xs text-slate-900">{t.title || t.description}</div>
+                                <div className="text-[11px] text-slate-500">
+                                  {t.technician_name || "Unassigned"} · {t.team_name || "No Team"}
+                                </div>
+                                <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+                                  <span>{t.start_date || t.schedule_cadence}</span>
+                                  <span className="font-bold text-indigo-600">Inspect →</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
+              return (
               <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
@@ -397,8 +526,12 @@ function FieldServicePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredTasks.map((t: any) => (
-                      <tr key={t.id} className="hover:bg-slate-50/70">
+                    {displayTasks.map((t: any) => (
+                      <tr
+                        key={t.id}
+                        onClick={() => setSelectedTaskDrawer(t)}
+                        className="hover:bg-slate-50/70 cursor-pointer"
+                      >
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">{t.title || t.description}</div>
                           <div className="text-[11px] text-slate-500">
@@ -428,7 +561,10 @@ function FieldServicePage() {
                         <td className="py-3 px-4 text-right">
                           <button
                             type="button"
-                            onClick={() => setReportTask(t)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReportTask(t);
+                            }}
                             className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold hover:bg-indigo-100 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <FileText className="size-3" /> Submit Report
@@ -439,9 +575,75 @@ function FieldServicePage() {
                   </tbody>
                 </table>
               </div>
-            )}
+              );
+            })()}
           </div>
         )}
+
+        {/* Slide-Over Task Detail Drawer */}
+        <Sheet open={Boolean(selectedTaskDrawer)} onOpenChange={(open) => !open && setSelectedTaskDrawer(null)}>
+          <SheetContent className="sm:max-w-md overflow-y-auto">
+            {selectedTaskDrawer && (
+              <div className="space-y-5 text-xs">
+                <SheetHeader>
+                  <SheetTitle className="text-base font-black text-slate-900">
+                    {selectedTaskDrawer.title || "Task Details"}
+                  </SheetTitle>
+                  <SheetDescription>
+                    {selectedTaskDrawer.team_name || "Field Dispatch"} · {selectedTaskDrawer.schedule_cadence}
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-bold">Technician</span>
+                      <span className="font-bold text-slate-800">{selectedTaskDrawer.technician_name || "Unassigned"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-bold">Client / Site</span>
+                      <span className="font-semibold text-slate-700">{selectedTaskDrawer.customer_name || "Internal"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-bold">Schedule</span>
+                      <span className="font-semibold text-slate-700">{selectedTaskDrawer.start_date || "Unscheduled"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-bold">Status</span>
+                      <span className="uppercase font-bold text-indigo-700">{selectedTaskDrawer.status}</span>
+                    </div>
+                  </div>
+                  {selectedTaskDrawer.description && (
+                    <div className="p-3.5 rounded-xl border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Scope / Instructions</p>
+                      <p className="text-slate-700 leading-relaxed">{selectedTaskDrawer.description}</p>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportTask(selectedTaskDrawer);
+                        setSelectedTaskDrawer(null);
+                      }}
+                      className="flex-1 h-9 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer"
+                    >
+                      Submit Field Report
+                    </button>
+                    {selectedTaskDrawer.project && (
+                      <Link
+                        to="/projects/$projectId"
+                        params={{ projectId: String(selectedTaskDrawer.project) }}
+                        className="h-9 px-3.5 rounded-xl border border-slate-200 font-bold text-slate-700 inline-flex items-center"
+                      >
+                        Open Project →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </SheetContent>
+        </Sheet>
 
         {/* Projects & Purchase Orders Tab */}
         {activeTab === "projects" && (

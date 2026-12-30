@@ -18,18 +18,51 @@ export const useCreateServiceItem = () => {
       name: string;
       sku?: string;
       selling_price: number | string;
+      tax_rate?: number | string;
+      is_taxable?: boolean;
       description?: string;
     }) => {
       const generatedSku =
         payload.sku?.trim() ||
         `SRV-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
       const { data } = await api.post("/api/v1/products/", {
-        ...payload,
+        name: payload.name,
         sku: generatedSku,
+        selling_price: Number(payload.selling_price || 0),
+        cost_price: 0,
+        tax_rate: Number(payload.tax_rate ?? 16),
+        is_taxable: payload.is_taxable ?? true,
+        description: payload.description || "",
         product_type: "service",
         is_active: true,
-        track_inventory: false,
+        stock_quantity: 0,
       });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["service-items"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+    },
+  });
+};
+
+export const useUpdateServiceItem = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...payload
+    }: {
+      id: number;
+      name?: string;
+      sku?: string;
+      selling_price?: number | string;
+      tax_rate?: number | string;
+      is_taxable?: boolean;
+      is_active?: boolean;
+      description?: string;
+    }) => {
+      const { data } = await api.patch(`/api/v1/products/${id}/`, payload);
       return data;
     },
     onSuccess: () => {
@@ -342,6 +375,23 @@ export const useConvertLeadToQuotation = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sales-leads"] });
       qc.invalidateQueries({ queryKey: ["sales-quotations"] });
+    },
+  });
+};
+
+export const useQuickCreateClient = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { name: string; phone?: string; email?: string; address?: string }) => {
+      const { data } = await api.post("/api/v1/clients_management/clients/", {
+        ...payload,
+        client_type: "CORPORATE",
+        is_active: true,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["field-service-clients-directory"] });
     },
   });
 };

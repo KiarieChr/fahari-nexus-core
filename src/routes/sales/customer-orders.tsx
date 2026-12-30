@@ -8,7 +8,12 @@ import {
   CheckCircle2,
   Trash2,
   X,
+  BarChart3,
+  Eye,
+  FolderKanban,
+  Calendar,
 } from "lucide-react";
+import { PipelineReportModal } from "../../components/reports/PipelineReportModal";
 import {
   useCustomerPOs,
   useCreateCustomerPO,
@@ -44,11 +49,9 @@ function CustomerPurchaseOrdersPage() {
 
   const { data: serviceItems = [] } = useServiceItems(true);
   const { data: allProducts = [] } = useProducts();
-  const catalogItems: any[] = isServiceOnly
-    ? serviceItems
-    : Array.isArray(allProducts)
+  const catalogItems: any[] = Array.isArray(allProducts)
     ? allProducts
-    : (allProducts as any)?.results || [];
+    : (allProducts as any)?.results || serviceItems;
 
   const createPO = useCreateCustomerPO();
   const createInvoice = useCreateInvoiceFromPO();
@@ -56,7 +59,10 @@ function CustomerPurchaseOrdersPage() {
   const createProjectFromPO = useCreateProjectFromPO();
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [selectedPO, setSelectedPO] = useState<any | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [form, setForm] = useState({
     client: "",
     customer_po_number: "",
@@ -71,15 +77,23 @@ function CustomerPurchaseOrdersPage() {
   const clientList: any[] = Array.isArray(clients) ? clients : (clients as any)?.results || [];
   const poList: any[] = Array.isArray(orders) ? orders : [];
 
+  const kpis = useMemo(() => {
+    const totalValue = poList.reduce((sum, p) => sum + Number(p.total || 0), 0);
+    const pendingInvoicing = poList.filter((p) => !p.linked_invoice_id && p.status !== "cancelled").length;
+    const completed = poList.filter((p) => p.status === "completed").length;
+    return { total: poList.length, totalValue, pendingInvoicing, completed };
+  }, [poList]);
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return poList;
-    const q = search.toLowerCase();
-    return poList.filter((po) =>
-      `${po.internal_ref} ${po.customer_po_number} ${po.client_name || ""} ${po.linked_invoice_number || ""}`
+    return poList.filter((po) => {
+      if (statusFilter !== "all" && po.status !== statusFilter) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return `${po.internal_ref} ${po.customer_po_number} ${po.client_name || ""} ${po.linked_invoice_number || ""}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [poList, search]);
+        .includes(q);
+    });
+  }, [poList, search, statusFilter]);
 
   const subtotal = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_price || 0), 0);
   const taxAmt = (subtotal * Number(form.tax_rate || 0)) / 100;
@@ -109,9 +123,13 @@ function CustomerPurchaseOrdersPage() {
       toast.error("Customer LPO number and at least one item are required.");
       return;
     }
+    const selectedClient = clientList.find(
+      (c) => (c.key || String(c.client_id || c.id)) === form.client
+    );
     try {
       await createPO.mutateAsync({
-        client: form.client ? Number(form.client) : null,
+        client: selectedClient?.client_id ?? null,
+        customer: selectedClient?.customer_id ?? null,
         customer_po_number: form.customer_po_number.trim(),
         expected_delivery_date: form.expected_delivery_date || null,
         tax_rate: Number(form.tax_rate || 0),
@@ -149,23 +167,69 @@ function CustomerPurchaseOrdersPage() {
             Receive Purchase Orders from customers, generate eTIMS-linked Invoices, and auto-complete orders once payment settles.
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
-        >
-          <Plus className="size-4" /> Record Customer PO
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowReportModal(true)}
+            className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <BarChart3 className="size-4 text-teal-700" /> LPOs Report
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+          >
+            <Plus className="size-4" /> Record Customer PO
+          </button>
+        </div>
       </div>
 
-      {/* Search */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Total LPOs</p>
+          <p className="text-2xl font-black text-slate-900 mt-1">{kpis.total}</p>
+        </div>
+        <div className="bg-white border border-indigo-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-indigo-600">Total LPO Value</p>
+          <p className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">
+            KES {kpis.totalValue.toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-amber-600">Pending Invoicing</p>
+          <p className="text-2xl font-black text-amber-700 mt-1">{kpis.pendingInvoicing}</p>
+        </div>
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-[10px] font-bold uppercase text-emerald-600">Completed</p>
+          <p className="text-2xl font-black text-emerald-700 mt-1">{kpis.completed}</p>
+        </div>
+      </div>
+
+      {/* Status Filter & Search */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+          {["all", "received", "approved", "invoiced", "completed", "cancelled"].map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all cursor-pointer",
+                statusFilter === st
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
         <div className="relative w-full md:w-80">
           <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search LPO #, ref, or client..."
+            placeholder="Search LPO #, ref, invoice, or client..."
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none"
           />
         </div>
@@ -243,14 +307,26 @@ function CustomerPurchaseOrdersPage() {
                         </button>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-700">
-                      {po.linked_invoice_number || "—"}
+                    <td className="py-3.5 px-4 font-mono">
+                      {po.linked_invoice_number ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                          Linked: {po.linked_invoice_number}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Not Invoiced</span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                       {Number(po.total).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => setSelectedPO(po)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="size-3" /> View
+                        </button>
                         {!po.linked_invoice_id && po.status !== "completed" && (
                           <button
                             onClick={() =>
@@ -307,7 +383,7 @@ function CustomerPurchaseOrdersPage() {
                   >
                     <option value="">-- Select Client --</option>
                     {clientList.map((c) => (
-                      <option key={c.id} value={c.id}>
+                      <option key={c.key || c.id} value={c.key || String(c.client_id || c.id)}>
                         {c.name}
                       </option>
                     ))}
@@ -432,6 +508,167 @@ function CustomerPurchaseOrdersPage() {
           </div>
         </div>
       )}
+      {selectedPO && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+          <div className="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wider text-indigo-600">
+                  {selectedPO.internal_ref}
+                </p>
+                <h3 className="text-base font-black text-slate-900">
+                  LPO: {selectedPO.customer_po_number}
+                </h3>
+              </div>
+              <button
+                onClick={() => setSelectedPO(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Client</span>
+                  <span className="font-bold text-slate-900">
+                    {selectedPO.client_name || selectedPO.customer_name || "Customer"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Status</span>
+                  <span className="font-bold uppercase text-indigo-700">{selectedPO.status}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Received Date</span>
+                  <span className="font-semibold text-slate-700">{selectedPO.received_date}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Expected Delivery</span>
+                  <span className="font-semibold text-slate-700">
+                    {selectedPO.expected_delivery_date || "—"}
+                  </span>
+                </div>
+                {selectedPO.project_name && (
+                  <div className="col-span-2 flex items-center gap-1.5 text-sky-700 font-bold">
+                    <FolderKanban className="size-3.5" /> Project: {selectedPO.project_name}
+                  </div>
+                )}
+                {selectedPO.linked_invoice_number && (
+                  <div className="col-span-2 flex items-center gap-1.5 text-emerald-700 font-bold">
+                    <Receipt className="size-3.5" /> Linked Invoice: {selectedPO.linked_invoice_number}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h4 className="font-black text-slate-800 uppercase text-[10px] tracking-wider mb-2">
+                  Order Line Items
+                </h4>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+                      <tr>
+                        <th className="py-2 px-3">Item / Service</th>
+                        <th className="py-2 px-3 text-right">Qty</th>
+                        <th className="py-2 px-3 text-right">Rate</th>
+                        <th className="py-2 px-3 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(selectedPO.items || []).map((it: any, idx: number) => (
+                        <tr key={idx}>
+                          <td className="py-2 px-3 font-semibold text-slate-800">{it.name}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{it.quantity}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">
+                            {Number(it.unit_price || 0).toLocaleString()}
+                          </td>
+                          <td className="py-2 px-3 text-right font-bold tabular-nums">
+                            {Number(it.subtotal || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/80 space-y-1 text-right">
+                <div className="text-slate-500">
+                  Subtotal: <span className="font-bold text-slate-800">KES {Number(selectedPO.subtotal || 0).toLocaleString()}</span>
+                </div>
+                <div className="text-slate-500">
+                  Tax: <span className="font-bold text-slate-800">KES {Number(selectedPO.tax_amount || 0).toLocaleString()}</span>
+                </div>
+                <div className="text-sm font-black text-slate-900">
+                  Total: KES {Number(selectedPO.total || 0).toLocaleString()}
+                </div>
+              </div>
+
+              {selectedPO.notes && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 text-slate-700">
+                  <span className="font-bold block text-[10px] uppercase text-amber-700 mb-0.5">Notes</span>
+                  {selectedPO.notes}
+                </div>
+              )}
+            </div>
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex flex-wrap justify-end gap-2">
+              {!selectedPO.project_name && (
+                <button
+                  onClick={() =>
+                    createProjectFromPO.mutate(selectedPO.id, {
+                      onSuccess: () => {
+                        toast.success("Onboarding project created from PO.");
+                        setSelectedPO(null);
+                      },
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs cursor-pointer"
+                >
+                  + Create Project
+                </button>
+              )}
+              {!selectedPO.linked_invoice_id && selectedPO.status !== "completed" && (
+                <button
+                  onClick={() =>
+                    createInvoice.mutate(selectedPO.id, {
+                      onSuccess: () => {
+                        toast.success("Invoice generated from PO.");
+                        setSelectedPO(null);
+                      },
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  Generate Invoice
+                </button>
+              )}
+              {selectedPO.status !== "completed" && (
+                <button
+                  onClick={() =>
+                    markCompleted.mutate(selectedPO.id, {
+                      onSuccess: () => {
+                        toast.success("Customer PO marked completed.");
+                        setSelectedPO(null);
+                      },
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  Mark Completed
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PipelineReportModal
+        open={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        reportType="customer_lpo_report"
+        title="Customer LPOs & Fulfillment Report"
+      />
     </div>
   );
 }

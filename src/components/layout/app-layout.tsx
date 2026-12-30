@@ -4,7 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import { AppSidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { ReleaseNotesModal } from "./ReleaseNotesModal";
-import { useUserProfile } from "@/lib/api-hooks";
+import { useCompany, useUserProfile } from "@/lib/api-hooks";
 import { WORKSPACES, getWorkspacePolicy, isRouteAllowedForPolicy, useWorkspaceStore } from "@/lib/workspaces";
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -12,13 +12,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const isAuthPage = ["/login", "/register"].includes(pathname);
   const isQuotePortal = pathname.startsWith("/quote/");
   const { data: profile } = useUserProfile();
+  const { data: company } = useCompany();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
 
   if (isAuthPage || isQuotePortal) {
     return <main className="min-h-dvh flex flex-col">{children}</main>;
   }
 
-  const policy = getWorkspacePolicy(profile, selectedWorkspace);
+  const policy = getWorkspacePolicy(profile, selectedWorkspace, company);
   const allowed = !profile || isRouteAllowedForPolicy(pathname, policy);
   const fallbackRoute = WORKSPACES[policy.assignedWorkspaces[0]]?.defaultRoute || "/";
 

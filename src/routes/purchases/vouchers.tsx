@@ -20,7 +20,9 @@ import {
   Loader2,
   Building2,
   Download,
+  Smartphone,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -36,6 +38,8 @@ export const Route = createFileRoute("/purchases/vouchers")({
 });
 
 function SupplierPaymentVouchersPage() {
+  const queryClient = useQueryClient();
+  const [payingB2CId, setPayingB2CId] = useState<number | null>(null);
   const { data: vouchers = [], isLoading } = useSupplierVouchers();
   const { data: company } = useCompany();
   const { data: ledgersData } = useLedgers();
@@ -153,6 +157,26 @@ function SupplierPaymentVouchersPage() {
       toast.success(`Voided voucher ${voucher.voucher_number} and reversed GL entry.`);
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to void voucher");
+    }
+  };
+
+  const handlePayB2C = async (voucher: any) => {
+    const phone = window.prompt(
+      `Confirm M-Pesa phone number for ${voucher.supplier_name} (KES ${voucher.amount}):`,
+      voucher.supplier_phone || ""
+    );
+    if (!phone) return;
+    setPayingB2CId(voucher.id);
+    try {
+      const { data } = await api.post(`/api/v1/accounting/supplier-vouchers/${voucher.id}/pay-b2c/`, {
+        phone_number: phone.trim(),
+      });
+      toast.success(`M-Pesa B2C submitted (${data.originator_conversation_id}).`);
+      queryClient.invalidateQueries({ queryKey: ["supplier-vouchers"] });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to initiate M-Pesa B2C payment.");
+    } finally {
+      setPayingB2CId(null);
     }
   };
 
@@ -297,6 +321,26 @@ function SupplierPaymentVouchersPage() {
                           >
                             <Printer className="size-3" /> Print
                           </button>
+                          {v.status !== "Void" && !v.b2c_status?.receipt && (
+                            <button
+                              type="button"
+                              disabled={payingB2CId === v.id}
+                              onClick={() => handlePayB2C(v)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                            >
+                              {payingB2CId === v.id ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : (
+                                <Smartphone className="size-3" />
+                              )}
+                              Pay M-Pesa B2C
+                            </button>
+                          )}
+                          {v.b2c_status?.receipt && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono font-bold">
+                              B2C: {v.b2c_status.receipt}
+                            </span>
+                          )}
                           {v.status === "Posted" && (
                             <button
                               type="button"

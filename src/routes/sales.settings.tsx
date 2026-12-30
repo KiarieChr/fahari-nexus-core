@@ -47,10 +47,7 @@ function SalesSettingsPage() {
   const { data: profile } = useUserProfile();
   const selectedWorkspace = useWorkspaceStore((s) => s.selectedWorkspace);
   const policy = getWorkspacePolicy(profile, selectedWorkspace);
-  const canEditSalesSettings =
-    Boolean(profile?.is_superuser) ||
-    policy.isUnrestricted ||
-    (profile?.permissions || []).includes("utility.change_company");
+  const canEditSalesSettings = Boolean(profile?.is_superuser);
   const tables = tableData?.results || [];
   const queryClient = useQueryClient();
 
