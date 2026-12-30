@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { Building2, Plus, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -56,8 +57,8 @@ export function CreateTenantDialog({ open, onClose, onCreated }: CreateTenantDia
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -157,6 +158,7 @@ export function CreateTenantDialog({ open, onClose, onCreated }: CreateTenantDia
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

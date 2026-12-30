@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import {
   useCashFlowStatement,
   useCashAnalysis,
@@ -32,6 +34,33 @@ function CashFlowAndAnalysisPage() {
   const { data: cfData, isLoading: loadingCf } = useCashFlowStatement();
   const { data: caData, isLoading: loadingCa } = useCashAnalysis();
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [cashbookDays, setCashbookDays] = useState<number>(30);
+
+  const { data: cashbookData } = useQuery({
+    queryKey: ["accounting", "daily-cashbook", cashbookDays],
+    queryFn: async () => {
+      const { data } = await api.get(`/api/v1/accounting/reports/daily-cashbook/?days=${cashbookDays}`);
+      return data;
+    },
+  });
+  const cashbookRows: any[] = cashbookData?.report?.rows || [];
+
+  const handleExportCashbookCsv = () => {
+    const header = ["Date", "Opening Cash", "Supplier Purchases", "Expenses & Casuals", "Sales & Receipts", "Expected Closing Cash"];
+    const lines = [
+      header.join(","),
+      ...cashbookRows.map((r) =>
+        [r.date, r.opening_cash, r.purchases_out, r.expenses_out, r.sales_inflows, r.expected_closing].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `daily_cash_reconciliation_${cashbookDays}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const cf = cfData?.report || {};
   const ca = caData?.report || {};
@@ -206,6 +235,79 @@ function CashFlowAndAnalysisPage() {
                       <td className="py-3 px-4 text-right font-mono text-rose-600">{formatKes(a.outflows)}</td>
                       <td className="py-3 px-4 text-right font-mono font-black text-slate-900">{formatKes(a.closing_balance)}</td>
                       <td className="py-3 px-6 text-right font-mono text-indigo-600 font-bold">{a.share_pct}%</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Daily Cashbook Reconciliation (Opening -> Outflows -> Sales -> Expected Closing) */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
+          <div className="p-5 sm:px-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">
+                Daily Cashbook Reconciliation (Opening → Outflows → Sales → Expected Closing)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Day-by-day operational cash control generated automatically from sales, invoice receipts, supplier vouchers, expenses, and casual payouts.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                {[7, 30, 90].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setCashbookDays(d)}
+                    className={
+                      cashbookDays === d
+                        ? "px-3 py-1 rounded-lg bg-white text-slate-900 shadow-2xs cursor-pointer"
+                        : "px-3 py-1 rounded-lg text-slate-500 cursor-pointer"
+                    }
+                  >
+                    {d}D
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCashbookCsv}
+                className="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="size-3.5 text-indigo-600" /> Export CSV
+              </button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                <tr>
+                  <th className="py-3 px-6">Date</th>
+                  <th className="py-3 px-4 text-right">Opening Cash</th>
+                  <th className="py-3 px-4 text-right">Purchases</th>
+                  <th className="py-3 px-4 text-right">Expenses &amp; Casuals</th>
+                  <th className="py-3 px-4 text-right">Sales &amp; Receipts</th>
+                  <th className="py-3 px-6 text-right">Expected Closing</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium">
+                {cashbookRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      No cashbook activity found for this period.
+                    </td>
+                  </tr>
+                ) : (
+                  cashbookRows.map((r: any) => (
+                    <tr key={r.date} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-6 font-bold text-slate-900">{r.date}</td>
+                      <td className="py-3 px-4 text-right font-mono">{formatKes(r.opening_cash)}</td>
+                      <td className="py-3 px-4 text-right font-mono text-rose-600">{formatKes(r.purchases_out)}</td>
+                      <td className="py-3 px-4 text-right font-mono text-amber-700">{formatKes(r.expenses_out)}</td>
+                      <td className="py-3 px-4 text-right font-mono text-emerald-600">{formatKes(r.sales_inflows)}</td>
+                      <td className="py-3 px-6 text-right font-mono font-black text-slate-900">{formatKes(r.expected_closing)}</td>
                     </tr>
                   ))
                 )}
