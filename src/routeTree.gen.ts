@@ -77,6 +77,7 @@ import { Route as HrShiftsRouteImport } from './routes/hr/shifts'
 import { Route as HrPayrollRouteImport } from './routes/hr/payroll'
 import { Route as HrLeaveRouteImport } from './routes/hr/leave'
 import { Route as HrEmployeesRouteImport } from './routes/hr/employees'
+import { Route as HrCasualsRouteImport } from './routes/hr/casuals'
 import { Route as HrAttendanceRouteImport } from './routes/hr.attendance'
 import { Route as FinancialsSettingsRouteImport } from './routes/financials.settings'
 import { Route as FinancialsProfitAndLossRouteImport } from './routes/financials.profit-and-loss'
@@ -436,6 +437,11 @@ const HrEmployeesRoute = HrEmployeesRouteImport.update({
   path: '/hr/employees',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HrCasualsRoute = HrCasualsRouteImport.update({
+  id: '/hr/casuals',
+  path: '/hr/casuals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HrAttendanceRoute = HrAttendanceRouteImport.update({
   id: '/hr/attendance',
   path: '/hr/attendance',
@@ -559,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
   '/hr/attendance': typeof HrAttendanceRoute
+  '/hr/casuals': typeof HrCasualsRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -644,6 +651,7 @@ export interface FileRoutesByTo {
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
   '/hr/attendance': typeof HrAttendanceRoute
+  '/hr/casuals': typeof HrCasualsRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -732,6 +740,7 @@ export interface FileRoutesById {
   '/financials/profit-and-loss': typeof FinancialsProfitAndLossRoute
   '/financials/settings': typeof FinancialsSettingsRoute
   '/hr/attendance': typeof HrAttendanceRoute
+  '/hr/casuals': typeof HrCasualsRoute
   '/hr/employees': typeof HrEmployeesRoute
   '/hr/leave': typeof HrLeaveRoute
   '/hr/payroll': typeof HrPayrollRoute
@@ -821,6 +830,7 @@ export interface FileRouteTypes {
     | '/financials/profit-and-loss'
     | '/financials/settings'
     | '/hr/attendance'
+    | '/hr/casuals'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -906,6 +916,7 @@ export interface FileRouteTypes {
     | '/financials/profit-and-loss'
     | '/financials/settings'
     | '/hr/attendance'
+    | '/hr/casuals'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -993,6 +1004,7 @@ export interface FileRouteTypes {
     | '/financials/profit-and-loss'
     | '/financials/settings'
     | '/hr/attendance'
+    | '/hr/casuals'
     | '/hr/employees'
     | '/hr/leave'
     | '/hr/payroll'
@@ -1074,6 +1086,7 @@ export interface RootRouteChildren {
   FieldServiceTeamsRoute: typeof FieldServiceTeamsRoute
   FieldServiceWorkPlansRoute: typeof FieldServiceWorkPlansRoute
   HrAttendanceRoute: typeof HrAttendanceRoute
+  HrCasualsRoute: typeof HrCasualsRoute
   HrEmployeesRoute: typeof HrEmployeesRoute
   HrLeaveRoute: typeof HrLeaveRoute
   HrPayrollRoute: typeof HrPayrollRoute
@@ -1594,6 +1607,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HrEmployeesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hr/casuals': {
+      id: '/hr/casuals'
+      path: '/hr/casuals'
+      fullPath: '/hr/casuals'
+      preLoaderRoute: typeof HrCasualsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/hr/attendance': {
       id: '/hr/attendance'
       path: '/hr/attendance'
@@ -1798,6 +1818,7 @@ const rootRouteChildren: RootRouteChildren = {
   FieldServiceTeamsRoute: FieldServiceTeamsRoute,
   FieldServiceWorkPlansRoute: FieldServiceWorkPlansRoute,
   HrAttendanceRoute: HrAttendanceRoute,
+  HrCasualsRoute: HrCasualsRoute,
   HrEmployeesRoute: HrEmployeesRoute,
   HrLeaveRoute: HrLeaveRoute,
   HrPayrollRoute: HrPayrollRoute,
