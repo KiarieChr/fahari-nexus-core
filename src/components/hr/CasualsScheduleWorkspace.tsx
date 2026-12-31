@@ -105,7 +105,14 @@ export function CasualsScheduleWorkspace() {
   const projectList: any[] = Array.isArray(projects) ? projects : (projects as any)?.results || [];
   const ledgerList: any[] = useMemo(() => {
     const raw = Array.isArray(ledgersData) ? ledgersData : (ledgersData as any)?.results || [];
-    return raw.filter((l: any) => ["expense", "cost_of_sales", "operating_expense"].includes((l.account_type || "").toLowerCase()) || !l.account_type);
+    return raw.filter((l: any) => {
+      const rawType =
+        typeof l.account_type === "string"
+          ? l.account_type
+          : l.account_type?.name || l.account_type_name || l.type || "";
+      const t = String(rawType).toLowerCase();
+      return !t || t.includes("expense") || t.includes("cost");
+    });
   }, [ledgersData]);
 
   const scheduleRefs = useMemo(() => {
