@@ -150,6 +150,7 @@ export const navSections: NavSection[] = [
     children: [
       { label: "Dashboard", to: "/projects" },
       { label: "All Projects", to: "/projects/list" },
+      { label: "Methodologies", to: "/projects/methodologies" },
       { label: "Kanban Board", to: "/projects/kanban" },
       { label: "Calendar", to: "/projects/calendar" },
       { label: "Time & Attendance", to: "/projects/time-tracking" },

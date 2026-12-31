@@ -43,6 +43,7 @@ import {
 } from "../lib/api-field-service";
 import { useEmployees } from "../lib/api-hooks";
 import { api } from "../lib/api";
+import { ProjectMethodologyWorkspace } from "../components/projects/ProjectMethodologyWorkspace";
 import { toast } from "sonner";
 import { cn } from "../lib/utils";
 
@@ -307,6 +308,7 @@ function ProjectDetailsPage() {
           <div className="px-6 pt-4 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto">
             {[
               { id: "overview", label: "Overview & POs", icon: Receipt },
+              { id: "methodology", label: "Methodology & Scope", icon: FolderKanban },
               { id: "milestones", label: `Milestones (${prog.completed}/${prog.total})`, icon: ListChecks },
               { id: "tasks", label: `Tasks (${(project.tasks || []).length})`, icon: Wrench },
               { id: "work_plans", label: `Work Plans (${projectWorkPlans.length})`, icon: ClipboardList },
@@ -412,6 +414,10 @@ function ProjectDetailsPage() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeTab === "methodology" && (
+              <ProjectMethodologyWorkspace projectId={project.id} projectName={project.name} />
             )}
 
             {activeTab === "milestones" && (

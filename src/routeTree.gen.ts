@@ -52,6 +52,7 @@ import { Route as PurchasesStockInRouteImport } from './routes/purchases/stock-i
 import { Route as PurchasesCasualsRouteImport } from './routes/purchases/casuals'
 import { Route as ProjectsTimeTrackingRouteImport } from './routes/projects.time-tracking'
 import { Route as ProjectsReportsRouteImport } from './routes/projects.reports'
+import { Route as ProjectsMethodologiesRouteImport } from './routes/projects.methodologies'
 import { Route as ProjectsListRouteImport } from './routes/projects.list'
 import { Route as ProjectsKanbanRouteImport } from './routes/projects.kanban'
 import { Route as ProjectsCalendarRouteImport } from './routes/projects.calendar'
@@ -310,6 +311,11 @@ const ProjectsTimeTrackingRoute = ProjectsTimeTrackingRouteImport.update({
 const ProjectsReportsRoute = ProjectsReportsRouteImport.update({
   id: '/projects/reports',
   path: '/projects/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsMethodologiesRoute = ProjectsMethodologiesRouteImport.update({
+  id: '/projects/methodologies',
+  path: '/projects/methodologies',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsListRoute = ProjectsListRouteImport.update({
@@ -598,6 +604,7 @@ export interface FileRoutesByFullPath {
   '/projects/calendar': typeof ProjectsCalendarRoute
   '/projects/kanban': typeof ProjectsKanbanRoute
   '/projects/list': typeof ProjectsListRoute
+  '/projects/methodologies': typeof ProjectsMethodologiesRoute
   '/projects/reports': typeof ProjectsReportsRoute
   '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
   '/purchases/casuals': typeof PurchasesCasualsRoute
@@ -685,6 +692,7 @@ export interface FileRoutesByTo {
   '/projects/calendar': typeof ProjectsCalendarRoute
   '/projects/kanban': typeof ProjectsKanbanRoute
   '/projects/list': typeof ProjectsListRoute
+  '/projects/methodologies': typeof ProjectsMethodologiesRoute
   '/projects/reports': typeof ProjectsReportsRoute
   '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
   '/purchases/casuals': typeof PurchasesCasualsRoute
@@ -775,6 +783,7 @@ export interface FileRoutesById {
   '/projects/calendar': typeof ProjectsCalendarRoute
   '/projects/kanban': typeof ProjectsKanbanRoute
   '/projects/list': typeof ProjectsListRoute
+  '/projects/methodologies': typeof ProjectsMethodologiesRoute
   '/projects/reports': typeof ProjectsReportsRoute
   '/projects/time-tracking': typeof ProjectsTimeTrackingRoute
   '/purchases/casuals': typeof PurchasesCasualsRoute
@@ -866,6 +875,7 @@ export interface FileRouteTypes {
     | '/projects/calendar'
     | '/projects/kanban'
     | '/projects/list'
+    | '/projects/methodologies'
     | '/projects/reports'
     | '/projects/time-tracking'
     | '/purchases/casuals'
@@ -953,6 +963,7 @@ export interface FileRouteTypes {
     | '/projects/calendar'
     | '/projects/kanban'
     | '/projects/list'
+    | '/projects/methodologies'
     | '/projects/reports'
     | '/projects/time-tracking'
     | '/purchases/casuals'
@@ -1042,6 +1053,7 @@ export interface FileRouteTypes {
     | '/projects/calendar'
     | '/projects/kanban'
     | '/projects/list'
+    | '/projects/methodologies'
     | '/projects/reports'
     | '/projects/time-tracking'
     | '/purchases/casuals'
@@ -1125,6 +1137,7 @@ export interface RootRouteChildren {
   ProjectsCalendarRoute: typeof ProjectsCalendarRoute
   ProjectsKanbanRoute: typeof ProjectsKanbanRoute
   ProjectsListRoute: typeof ProjectsListRoute
+  ProjectsMethodologiesRoute: typeof ProjectsMethodologiesRoute
   ProjectsReportsRoute: typeof ProjectsReportsRoute
   ProjectsTimeTrackingRoute: typeof ProjectsTimeTrackingRoute
   PurchasesCasualsRoute: typeof PurchasesCasualsRoute
@@ -1443,6 +1456,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/reports'
       fullPath: '/projects/reports'
       preLoaderRoute: typeof ProjectsReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/methodologies': {
+      id: '/projects/methodologies'
+      path: '/projects/methodologies'
+      fullPath: '/projects/methodologies'
+      preLoaderRoute: typeof ProjectsMethodologiesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/list': {
@@ -1865,6 +1885,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsCalendarRoute: ProjectsCalendarRoute,
   ProjectsKanbanRoute: ProjectsKanbanRoute,
   ProjectsListRoute: ProjectsListRoute,
+  ProjectsMethodologiesRoute: ProjectsMethodologiesRoute,
   ProjectsReportsRoute: ProjectsReportsRoute,
   ProjectsTimeTrackingRoute: ProjectsTimeTrackingRoute,
   PurchasesCasualsRoute: PurchasesCasualsRoute,
