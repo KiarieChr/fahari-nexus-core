@@ -3,6 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckSquare, Calendar, FileText, Search } from "lucide-react";
 import { useMyTasksList, useMyFieldReportsList } from "@/lib/api-my-workspace";
 import { useSubmitFieldReport } from "@/lib/api-field-service";
+import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -13,6 +15,7 @@ export const Route = createFileRoute("/my-workspace/tasks")({
 });
 
 function MyTasksPage() {
+  const qc = useQueryClient();
   const { data: tasks = [], isLoading } = useMyTasksList();
   const { data: reports = [] } = useMyFieldReportsList();
   const submitReport = useSubmitFieldReport();
@@ -137,9 +140,19 @@ function MyTasksPage() {
                       {t.status}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
-                      {t.schedule_cadence}
+                      {t.schedule_cadence}{t.iso_week_label ? ` • ${t.iso_week_label}` : ""}
                     </span>
+                    {t.acknowledged_at && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase">
+                        Acknowledged
+                      </span>
+                    )}
                   </div>
+                  {t.responsibilities && (
+                    <p className="text-slate-700 bg-slate-50 border-l-2 border-indigo-500 px-2.5 py-1.5 rounded">
+                      <strong>Responsibilities:</strong> {t.responsibilities}
+                    </p>
+                  )}
                   {t.description && <p className="text-slate-600">{t.description}</p>}
                   <div className="text-[11px] text-slate-500 flex items-center gap-3 flex-wrap pt-1">
                     {t.team_name && <span>Team: <strong>{t.team_name}</strong></span>}
@@ -152,13 +165,32 @@ function MyTasksPage() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTask(t)}
-                  className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shrink-0 cursor-pointer"
-                >
-                  Update / Submit Report
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {!t.acknowledged_at && t.status === "assigned" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.post(`/api/v1/field-service/tasks/${t.id}/acknowledge/`);
+                          qc.invalidateQueries({ queryKey: ["my-workspace"] });
+                          toast.success("Task acknowledged & started.");
+                        } catch {
+                          toast.error("Failed to acknowledge task.");
+                        }
+                      }}
+                      className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                    >
+                      Acknowledge &amp; Start
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTask(t)}
+                    className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                  >
+                    Update / Submit Report
+                  </button>
+                </div>
               </div>
             ))}
           </div>

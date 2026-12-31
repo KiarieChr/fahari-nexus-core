@@ -54,6 +54,8 @@ import {
   useLinkProjectPO,
 } from "@/lib/api-field-service";
 import { useEmployees } from "@/lib/api-hooks";
+import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -132,6 +134,7 @@ function FieldServicePage() {
   const [newCatDesc, setNewCatDesc] = useState("");
 
   const [isTeamModal, setIsTeamModal] = useState(false);
+  const qc = useQueryClient();
   const [teamForm, setTeamForm] = useState({ name: "", specialty: "", lead: "" });
 
   const [isTaskModal, setIsTaskModal] = useState(false);
@@ -145,9 +148,13 @@ function FieldServicePage() {
     site_address: "",
     task_category: "",
     service_category: "",
-    schedule_cadence: "daily" as "daily" | "weekly" | "one_off",
+    schedule_cadence: "daily" as "daily" | "weekly" | "monthly" | "one_off",
     start_date: "",
+    end_date: "",
     description: "",
+    responsibilities: "",
+    require_approval: false,
+    notify_email: true,
   });
 
   const [reportTask, setReportTask] = useState<any>(null);
@@ -218,9 +225,19 @@ function FieldServicePage() {
         service_category: chosenCat ? chosenCat.name : taskForm.service_category || "General",
         schedule_cadence: taskForm.schedule_cadence,
         start_date: taskForm.start_date || undefined,
+        end_date: taskForm.end_date || undefined,
         description: taskForm.description,
+        responsibilities: taskForm.responsibilities,
+        require_approval: taskForm.require_approval,
+        notify_email: taskForm.notify_email,
       } as any);
-      toast.success("Technician task assigned");
+      toast.success(
+        taskForm.require_approval
+          ? "Task submitted for dispatch approval"
+          : taskForm.notify_email
+          ? "Task assigned & branded email notification sent"
+          : "Technician task assigned"
+      );
       setIsTaskModal(false);
       setTaskForm({
         title: "",
@@ -234,7 +251,11 @@ function FieldServicePage() {
         service_category: "",
         schedule_cadence: "daily",
         start_date: "",
+        end_date: "",
         description: "",
+        responsibilities: "",
+        require_approval: false,
+        notify_email: true,
       });
     } catch {
       toast.error("Failed to assign task");
@@ -605,20 +626,73 @@ function FieldServicePage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-400 font-bold">Schedule</span>
-                      <span className="font-semibold text-slate-700">{selectedTaskDrawer.start_date || "Unscheduled"}</span>
+                      <span className="font-semibold text-slate-700">
+                        {selectedTaskDrawer.start_date || "Unscheduled"}
+                        {selectedTaskDrawer.iso_week_label ? ` (${selectedTaskDrawer.iso_week_label})` : ""}
+                      </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400 font-bold">Status</span>
-                      <span className="uppercase font-bold text-indigo-700">{selectedTaskDrawer.status}</span>
+                      <span className="text-slate-400 font-bold">Status / Approval</span>
+                      <span className="uppercase font-bold text-indigo-700">
+                        {selectedTaskDrawer.status} • {selectedTaskDrawer.approval_status || "approved"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-bold">Staff Acknowledgement</span>
+                      <span className="font-semibold text-slate-700">
+                        {selectedTaskDrawer.acknowledged_at ? `Ack (${String(selectedTaskDrawer.acknowledged_at).slice(0, 10)})` : "Pending Ack"}
+                      </span>
                     </div>
                   </div>
-                  {selectedTaskDrawer.description && (
-                    <div className="p-3.5 rounded-xl border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Scope / Instructions</p>
-                      <p className="text-slate-700 leading-relaxed">{selectedTaskDrawer.description}</p>
+                  {(selectedTaskDrawer.responsibilities || selectedTaskDrawer.description) && (
+                    <div className="p-3.5 rounded-xl border border-slate-200 space-y-2">
+                      {selectedTaskDrawer.responsibilities && (
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-indigo-600 mb-1">Assigned Responsibilities</p>
+                          <p className="text-slate-700 leading-relaxed whitespace-pre-line">{selectedTaskDrawer.responsibilities}</p>
+                        </div>
+                      )}
+                      {selectedTaskDrawer.description && (
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Scope / Instructions</p>
+                          <p className="text-slate-700 leading-relaxed">{selectedTaskDrawer.description}</p>
+                        </div>
+                      )}
                     </div>
                   )}
-                  <div className="flex items-center gap-2 pt-2">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {selectedTaskDrawer.approval_status === "pending" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const { data } = await api.post(`/api/v1/field-service/tasks/${selectedTaskDrawer.id}/approve-dispatch/`, { notify_email: true });
+                            setSelectedTaskDrawer(data);
+                            qc.invalidateQueries({ queryKey: ["field-service"] });
+                            toast.success("Dispatch approved & staff notified via email.");
+                          } catch (err: any) {
+                            toast.error(err?.response?.data?.error || "Approval failed.");
+                          }
+                        }}
+                        className="h-9 px-3.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
+                      >
+                        Approve &amp; Dispatch
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.post(`/api/v1/field-service/tasks/${selectedTaskDrawer.id}/notify-email/`);
+                          toast.success("Branded assignment email sent to staff.");
+                        } catch (err: any) {
+                          toast.error(err?.response?.data?.error || "Failed to send assignment email.");
+                        }
+                      }}
+                      className="h-9 px-3.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                    >
+                      Email Staff
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -637,6 +711,67 @@ function FieldServicePage() {
                       >
                         Open Project →
                       </Link>
+                    )}
+                  </div>
+
+                  {/* Field Reports & Supervisor Review */}
+                  <div className="pt-3 border-t border-slate-200 space-y-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-400">
+                      Field Reports ({reports.filter((r: any) => r.task === selectedTaskDrawer.id).length})
+                    </p>
+                    {reports.filter((r: any) => r.task === selectedTaskDrawer.id).length === 0 ? (
+                      <p className="text-slate-400 italic">No reports submitted yet.</p>
+                    ) : (
+                      reports
+                        .filter((r: any) => r.task === selectedTaskDrawer.id)
+                        .map((r: any) => (
+                          <div key={r.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-800">{r.technician_name || "Technician"}</span>
+                              <span className={cn(
+                                "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase",
+                                r.review_status === "approved"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : r.review_status === "correction_requested"
+                                  ? "bg-red-50 text-red-700"
+                                  : "bg-amber-50 text-amber-700"
+                              )}>
+                                {r.review_status || "pending"}
+                              </span>
+                            </div>
+                            <p className="text-slate-700">{r.work_summary}</p>
+                            {r.readings_notes && <p className="text-[11px] text-slate-500">Readings: {r.readings_notes}</p>}
+                            {r.review_status !== "approved" && (
+                              <div className="flex gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await api.post(`/api/v1/field-service/reports/${r.id}/review/`, { review_status: "approved" });
+                                    qc.invalidateQueries({ queryKey: ["field-service"] });
+                                    toast.success("Field report approved.");
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold"
+                                >
+                                  Approve Report
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await api.post(`/api/v1/field-service/reports/${r.id}/review/`, {
+                                      review_status: "correction_requested",
+                                      review_notes: "Please update readings / details.",
+                                    });
+                                    qc.invalidateQueries({ queryKey: ["field-service"] });
+                                    toast.info("Returned for correction.");
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold"
+                                >
+                                  Request Correction
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))
                     )}
                   </div>
                 </div>
@@ -1147,7 +1282,8 @@ function FieldServicePage() {
                 </select>
                 <select value={taskForm.schedule_cadence} onChange={(e) => setTaskForm({ ...taskForm, schedule_cadence: e.target.value as any })} className="bg-white border border-slate-200 rounded-xl px-3 py-2 font-bold">
                   <option value="daily">Daily Schedule</option>
-                  <option value="weekly">Weekly Schedule</option>
+                  <option value="weekly">Weekly (ISO) Schedule</option>
+                  <option value="monthly">Monthly Schedule</option>
                   <option value="one_off">One-Off</option>
                 </select>
               </div>
@@ -1198,7 +1334,32 @@ function FieldServicePage() {
                 <input placeholder="Or type Client Name" value={taskForm.customer_name} onChange={(e) => setTaskForm({ ...taskForm, customer_name: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
                 <input placeholder="Site Address" value={taskForm.site_address} onChange={(e) => setTaskForm({ ...taskForm, site_address: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input type="date" value={taskForm.start_date} onChange={(e) => setTaskForm({ ...taskForm, start_date: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" title="Start Date" />
+                <input type="date" value={taskForm.end_date} onChange={(e) => setTaskForm({ ...taskForm, end_date: e.target.value })} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" title="End Date" />
+              </div>
+              <textarea rows={2} placeholder="Staff Responsibilities & Deliverables..." value={taskForm.responsibilities} onChange={(e) => setTaskForm({ ...taskForm, responsibilities: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
               <textarea rows={2} placeholder="Scope / Instructions..." value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={taskForm.notify_email}
+                    onChange={(e) => setTaskForm({ ...taskForm, notify_email: e.target.checked })}
+                    className="rounded accent-indigo-600"
+                  />
+                  Notify staff via branded email
+                </label>
+                <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={taskForm.require_approval}
+                    onChange={(e) => setTaskForm({ ...taskForm, require_approval: e.target.checked })}
+                    className="rounded accent-amber-600"
+                  />
+                  Require approval before dispatch
+                </label>
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setIsTaskModal(false)} className="px-4 py-2 rounded-xl font-bold text-slate-600 cursor-pointer">Cancel</button>
                 <button type="submit" className="px-5 py-2 rounded-xl font-bold bg-indigo-600 text-white cursor-pointer">Assign Task</button>
