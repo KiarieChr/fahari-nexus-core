@@ -109,6 +109,7 @@ export const navSections: NavSection[] = [
     label: "Human Resources",
     icon: Users, // Reuse Users icon or import another one
     children: [
+      { label: "HR Overview", to: "/hr" },
       { label: "Employees", to: "/hr/employees" },
       { label: "Casuals & B2C Schedule", to: "/hr/casuals" },
       { label: "Clock-In / Attendance", to: "/hr/attendance" },

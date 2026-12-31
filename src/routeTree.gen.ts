@@ -30,6 +30,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SalesIndexRouteImport } from './routes/sales.index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as MyWorkspaceIndexRouteImport } from './routes/my-workspace.index'
+import { Route as HrIndexRouteImport } from './routes/hr/index'
 import { Route as FinancialsIndexRouteImport } from './routes/financials.index'
 import { Route as FieldServiceIndexRouteImport } from './routes/field-service.index'
 import { Route as SettingsUsersRouteImport } from './routes/settings_.users'
@@ -199,6 +200,11 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
 const MyWorkspaceIndexRoute = MyWorkspaceIndexRouteImport.update({
   id: '/my-workspace/',
   path: '/my-workspace/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HrIndexRoute = HrIndexRouteImport.update({
+  id: '/hr/',
+  path: '/hr/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinancialsIndexRoute = FinancialsIndexRouteImport.update({
@@ -613,6 +619,7 @@ export interface FileRoutesByFullPath {
   '/settings/users': typeof SettingsUsersRoute
   '/field-service/': typeof FieldServiceIndexRoute
   '/financials/': typeof FinancialsIndexRoute
+  '/hr/': typeof HrIndexRoute
   '/my-workspace/': typeof MyWorkspaceIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sales/': typeof SalesIndexRoute
@@ -699,6 +706,7 @@ export interface FileRoutesByTo {
   '/settings/users': typeof SettingsUsersRoute
   '/field-service': typeof FieldServiceIndexRoute
   '/financials': typeof FinancialsIndexRoute
+  '/hr': typeof HrIndexRoute
   '/my-workspace': typeof MyWorkspaceIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/sales': typeof SalesIndexRoute
@@ -788,6 +796,7 @@ export interface FileRoutesById {
   '/settings_/users': typeof SettingsUsersRoute
   '/field-service/': typeof FieldServiceIndexRoute
   '/financials/': typeof FinancialsIndexRoute
+  '/hr/': typeof HrIndexRoute
   '/my-workspace/': typeof MyWorkspaceIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sales/': typeof SalesIndexRoute
@@ -878,6 +887,7 @@ export interface FileRouteTypes {
     | '/settings/users'
     | '/field-service/'
     | '/financials/'
+    | '/hr/'
     | '/my-workspace/'
     | '/projects/'
     | '/sales/'
@@ -964,6 +974,7 @@ export interface FileRouteTypes {
     | '/settings/users'
     | '/field-service'
     | '/financials'
+    | '/hr'
     | '/my-workspace'
     | '/projects'
     | '/sales'
@@ -1052,6 +1063,7 @@ export interface FileRouteTypes {
     | '/settings_/users'
     | '/field-service/'
     | '/financials/'
+    | '/hr/'
     | '/my-workspace/'
     | '/projects/'
     | '/sales/'
@@ -1124,6 +1136,7 @@ export interface RootRouteChildren {
   SettingsRolesRoute: typeof SettingsRolesRoute
   SettingsUsersRoute: typeof SettingsUsersRoute
   FieldServiceIndexRoute: typeof FieldServiceIndexRoute
+  HrIndexRoute: typeof HrIndexRoute
   MyWorkspaceIndexRoute: typeof MyWorkspaceIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdUpdatesRoute: typeof ProjectsProjectIdUpdatesRoute
@@ -1276,6 +1289,13 @@ declare module '@tanstack/react-router' {
       path: '/my-workspace'
       fullPath: '/my-workspace/'
       preLoaderRoute: typeof MyWorkspaceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hr/': {
+      id: '/hr/'
+      path: '/hr'
+      fullPath: '/hr/'
+      preLoaderRoute: typeof HrIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/financials/': {
@@ -1856,6 +1876,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRolesRoute: SettingsRolesRoute,
   SettingsUsersRoute: SettingsUsersRoute,
   FieldServiceIndexRoute: FieldServiceIndexRoute,
+  HrIndexRoute: HrIndexRoute,
   MyWorkspaceIndexRoute: MyWorkspaceIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdUpdatesRoute: ProjectsProjectIdUpdatesRoute,

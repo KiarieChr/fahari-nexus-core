@@ -30,6 +30,7 @@ interface ScheduleDraftRow {
   worker_name: string;
   phone_number: string;
   national_id: string;
+  work_location: string;
   work_description: string;
   days_worked: string;
   daily_rate: string;
@@ -41,6 +42,7 @@ const newEmptyRow = (): ScheduleDraftRow => ({
   worker_name: "",
   phone_number: "",
   national_id: "",
+  work_location: "",
   work_description: "",
   days_worked: "1",
   daily_rate: "",
@@ -120,7 +122,7 @@ export function CasualsScheduleWorkspace() {
       if (scheduleFilter !== "all" && (c.schedule_ref || "") !== scheduleFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const hay = `${c.worker_name || ""} ${c.phone_number || ""} ${c.national_id || ""} ${c.schedule_ref || ""}`.toLowerCase();
+        const hay = `${c.worker_name || ""} ${c.phone_number || ""} ${c.national_id || ""} ${c.schedule_ref || ""} ${c.work_location || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -220,6 +222,7 @@ export function CasualsScheduleWorkspace() {
           worker_name: r.worker_name.trim(),
           phone_number: r.phone_number.trim(),
           national_id: r.national_id.trim(),
+          work_location: r.work_location.trim(),
           work_description: r.work_description.trim(),
           days_worked: Number(r.days_worked || 1),
           daily_rate: Number(r.daily_rate || 0),
@@ -271,9 +274,10 @@ export function CasualsScheduleWorkspace() {
       worker_name: emp.full_name || "",
       phone_number: emp.phone_number || "",
       national_id: emp.national_id || "",
+      work_location: emp.work_location || "",
       work_description: emp.designation || "Casual Labour",
       days_worked: "1",
-      daily_rate: "",
+      daily_rate: emp.default_daily_rate != null ? String(emp.default_daily_rate) : "",
     }));
     setDraftRows(mapped);
     toast.success(`Loaded ${mapped.length} casual worker(s) from HR Roster.`);
@@ -496,7 +500,7 @@ export function CasualsScheduleWorkspace() {
                   </th>
                   <th className="py-3 px-4">Schedule / Date</th>
                   <th className="py-3 px-4">Worker / Phone</th>
-                  <th className="py-3 px-4">Project / Task</th>
+                  <th className="py-3 px-4">Place / Project / Task</th>
                   <th className="py-3 px-4 text-right">Days × Rate</th>
                   <th className="py-3 px-4 text-right">Total (KES)</th>
                   <th className="py-3 px-4">Status</th>
@@ -539,8 +543,11 @@ export function CasualsScheduleWorkspace() {
                           </div>
                         </td>
                         <td className="py-3 px-4 text-xs text-slate-600">
-                          <div>{cp.project_name || "General Operations"}</div>
-                          <div className="text-slate-400">{cp.work_description || "—"}</div>
+                          <div className="font-semibold text-slate-800">{cp.work_location || cp.project_name || "General Operations"}</div>
+                          <div className="text-slate-400">
+                            {cp.project_name && cp.work_location ? `${cp.project_name} • ` : ""}
+                            {cp.work_description || "—"}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-right text-xs text-slate-600">
                           {cp.days_worked}d × {Number(cp.daily_rate || 0).toLocaleString()}
@@ -688,6 +695,7 @@ export function CasualsScheduleWorkspace() {
                   <th className="py-2.5 px-3">Worker Name *</th>
                   <th className="py-2.5 px-3">M-Pesa Phone *</th>
                   <th className="py-2.5 px-3">National ID</th>
+                  <th className="py-2.5 px-3">Place / Site</th>
                   <th className="py-2.5 px-3">Task / Description</th>
                   <th className="py-2.5 px-3 w-24">Days</th>
                   <th className="py-2.5 px-3 w-32">Daily Rate *</th>
@@ -736,6 +744,19 @@ export function CasualsScheduleWorkspace() {
                             )
                           }
                           placeholder="ID No."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="text"
+                          value={row.work_location}
+                          onChange={(e) =>
+                            setDraftRows((prev) =>
+                              prev.map((r) => (r.key === row.key ? { ...r, work_location: e.target.value } : r))
+                            )
+                          }
+                          placeholder="Site / Station"
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
                         />
                       </td>

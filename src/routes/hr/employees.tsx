@@ -92,6 +92,8 @@ function EmployeeDirectory() {
   // Form states - Job Details
   const [designation, setDesignation] = useState("");
   const [department, setDepartment] = useState("");
+  const [workLocation, setWorkLocation] = useState("");
+  const [defaultDailyRate, setDefaultDailyRate] = useState("");
   const [employmentType, setEmploymentType] = useState("full_time");
   const [dateJoining, setDateJoining] = useState("");
 
@@ -113,6 +115,8 @@ function EmployeeDirectory() {
     setAddress("");
     setDesignation("");
     setDepartment("");
+    setWorkLocation("");
+    setDefaultDailyRate("");
     setEmploymentType("full_time");
     setDateJoining(new Date().toISOString().split("T")[0]);
     setStatus("active");
@@ -135,6 +139,8 @@ function EmployeeDirectory() {
     setAddress(emp.address || "");
     setDesignation(emp.designation || "");
     setDepartment(emp.department || "");
+    setWorkLocation(emp.work_location || "");
+    setDefaultDailyRate(emp.default_daily_rate != null ? String(emp.default_daily_rate) : "");
     setEmploymentType(emp.employment_type || "full_time");
     setDateJoining(emp.date_joining || "");
     setStatus(emp.status || "active");
@@ -173,6 +179,8 @@ function EmployeeDirectory() {
       address: address.trim() || null,
       designation: designation.trim(),
       department: department.trim(),
+      work_location: workLocation.trim(),
+      default_daily_rate: defaultDailyRate ? Number(defaultDailyRate) : null,
       employment_type: employmentType,
       date_joining: dateJoining || null,
       status,
@@ -740,6 +748,28 @@ function EmployeeDirectory() {
                       className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-500"
                     />
                   </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700">Place / Work Location (Site)</label>
+                    <input
+                      value={workLocation}
+                      onChange={(e) => setWorkLocation(e.target.value)}
+                      placeholder="e.g. Nakuru Site A, Main Warehouse"
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-500"
+                    />
+                  </div>
+                  {employmentType === "casual" && (
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-slate-700">Default Daily Rate (KES)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={defaultDailyRate}
+                        onChange={(e) => setDefaultDailyRate(e.target.value)}
+                        placeholder="e.g. 800"
+                        className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-500"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
